@@ -1,5 +1,20 @@
 # 更新记录
 
+## 0.4.0 — 2026-12-04
+
+- **性能强化**：
+  - `apply_theme` 移除重复光栅构建、共享 `_cached_patch` 并缩小非卡片 9-slice 贴图尺寸，新增 `tcl_bridge` 延迟 `<<ThemeChanged>>` 与单入口 `on_map` 分发，主题初始化显著加速。
+  - `Card` 改为原生 C 绘制的 `Card.TFrame` 9-slice（移除独立子 `Canvas` HWND 与缩放重绘），自定义 `border_color` 走 `additive_styles` 零全树广播。
+  - `Spreadsheet` 改为常驻 Canvas 图元池与差分选区更新；`CardList` 支持增量切换选中与截断缓存；`CalendarPopup` 复用 42 个常驻日期按钮；`DonutChart`、`Meter`、`ColorPicker`、`ImageViewer` 不透明表面改走原始 PPM (`P6`) 并原地复用 `PhotoImage`。
+  - `ScrollArea` 在 `<Unmap>` 时隐藏内嵌窗口、改用单次根级滚轮分发，并只在绑定 `<Configure>` 的控件上派发合成事件。
+- **滚动条按需显隐与默认体验修复**：
+  - `apply_theme(root, auto_hide_scrollbars=True)` 默认为普通 `ttk.Scrollbar`（同时支持 `grid` 与 `pack`）开启按需自动显隐，支持全局关闭或通过 `bar._tkwebui_auto_hide = False` / `detach_auto_hide(bar)` 单独退出。
+  - `AutoScrollbar` 新增 `pack()` 支持并在重新显示时精确恢复兄弟排版顺序；`RoundedText` 默认 `wrap='word'` 不再生成多余横向滚动条；修复高 DPI 下短 `ChoicePopup` / `MenuPopup` 误出滚动条；`DataTable` 默认高度匹配 `page_size` 且纵向滚动条自动对齐表头下沿。
+  - 统一关闭按钮、开关、复选/单选框的焦点虚线框（`focusthickness=0`）；新增 `reveal_window(root, callback=None)` 消除 Windows 启动闪烁。
+- **可选原生绘制运行时与 `WindowChrome` 协同**：
+  - 新增可选依赖 `tkwebui[native]`（依赖 `tk-native-win`），在 `import tkinter` 之前导入 `tkwebui` 即可在 Windows x64（Python 3.8–3.13）自动启用隔离的原生绘制 Tcl/Tk 8.6 运行时，其他环境静默回退；提供 `activate_native()`、`native_active()`、`native_info()`、`native_stats(root)`。
+  - `WindowChrome` 合并标题栏按钮边缘同步（`check_caption_edges.py`），移除 `WM_NCPAINT` 吞噬与最大化 `WM_SETREDRAW(0)`，原版 Tk 下默认启用主题底色 `WM_ERASEBKGND` 缓解，检测到补丁 `tk86t.dll` 时自动切换原生协同。
+
 ## 0.3.2 — 2026-11-08
 
 - 修复多显示器下 Dropdown / ThemedCombobox 和 Tooltip 跑到主屏边缘的问题，按触发控件所在显示器工作区定位（#7、#8）。

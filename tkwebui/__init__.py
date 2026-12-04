@@ -1,23 +1,97 @@
 """TkWebUI: modern Web-style theme and widgets for standard tkinter/ttk.
 
-Standard library only. Call enable_dpi_awareness() before Tk(), then
-apply_theme(root) before creating widgets:
+Standard library only. For optional native Win32 painting (``pip install
+"tkwebui[native]"``), import ``tkwebui`` before ``tkinter``:
 
+    import tkwebui as ui
     import tkinter as tk
-    from tkwebui import enable_dpi_awareness, apply_theme
 
-    enable_dpi_awareness()
+    ui.enable_dpi_awareness()
     root = tk.Tk()
-    apply_theme(root)
+    ui.apply_theme(root)
 
 Every component can also be imported from its own module, e.g.
 ``from tkwebui.charts import LineChart``.
 """
-__version__ = '0.3.2'
+from __future__ import annotations
 
-from .scrolling import AutoScrollbar
+import os as _os
+import sys as _sys
+
+__version__ = '0.4.0'
+
+_native_module = None
+_native_status = 'not_installed'
+
+
+def _load_native_module():
+    global _native_module
+    if _native_module is not None:
+        return _native_module
+    try:
+        import tk_native_win as module
+    except ImportError:
+        return None
+    _native_module = module
+    return module
+
+
+def activate_native(runtime_path=None, *, strict=False):
+    """Activate the optional ``tk-native-win`` Tcl/Tk 8.6 runtime if installed.
+
+    Must run before ``tkinter`` / ``_tkinter`` is imported. When ``strict=False``
+    (the default), unsupported platforms, Tcl/Tk 9.0 builds, or calls after
+    ``import tkinter`` return ``None`` and fall back cleanly to stock Tk.
+    """
+    global _native_status
+    if _os.environ.get('TKWEBUI_NO_NATIVE', '').strip().lower() in ('1', 'true', 'yes'):
+        _native_status = 'disabled_by_env'
+        if strict:
+            raise RuntimeError('Native Tk runtime disabled via TKWEBUI_NO_NATIVE')
+        return None
+    module = _load_native_module()
+    if module is None:
+        _native_status = 'not_installed'
+        if strict:
+            raise RuntimeError('tk-native-win is not installed; install with: pip install "tkwebui[native]"')
+        return None
+    result = module.activate(runtime_path, strict=strict)
+    _native_status = module.last_status()
+    return result
+
+
+def native_active() -> bool:
+    """Return True when the isolated patched Tcl/Tk runtime is active."""
+    module = _load_native_module()
+    return bool(module is not None and module.is_active())
+
+
+def native_info() -> dict[str, object]:
+    """Return diagnostic details about the optional native Tk runtime."""
+    module = _load_native_module()
+    if module is not None:
+        data = module.info()
+        if _native_status == 'disabled_by_env' and not data.get('active'):
+            data['status'] = 'disabled_by_env'
+        return data
+    return {'version': None, 'active': False, 'status': _native_status, 'runtime_dir': None, 'paths': {}}
+
+
+def native_stats(root):
+    """Return ``::tk::native::stats`` counters from a live widget, or None."""
+    module = _load_native_module()
+    if module is not None:
+        return module.stats(root)
+    return None
+
+
+# Auto-activate BEFORE any submodule imports tkinter.
+if _sys.platform == 'win32':
+    activate_native(strict=False)
+
+from .scrolling import AutoScrollbar, install_auto_hide_scrollbars, detach_auto_hide
 from .placeholder import set_placeholder, PlaceholderEntry
-from .core import (PALETTE, THEME, enable_dpi_awareness, icon, apply_theme, Card, SegmentedControl,
+from .core import (PALETTE, THEME, enable_dpi_awareness, reveal_window, icon, apply_theme, Card, SegmentedControl,
                    Sidebar, ScrollArea, Tooltip, Dropdown, Accordion, SettingRow, BarChart, CardList,
                    ProgressSlider, Modal)
 from .widgets import (RoundedText, SectionCard, ResponsiveTable, configure_table, auto_hide_text_scrollbar,
@@ -34,8 +108,10 @@ from .media import ColorPicker, ColorDialog, FontPicker, FontDialog, ImageViewer
 from .window_chrome import WindowChrome
 
 __all__ = [
-    'AutoScrollbar', 'set_placeholder', 'PlaceholderEntry',
-    'PALETTE', 'THEME', 'enable_dpi_awareness', 'icon', 'apply_theme',
+    '__version__', 'activate_native', 'native_active', 'native_info', 'native_stats',
+    'AutoScrollbar', 'install_auto_hide_scrollbars', 'detach_auto_hide',
+    'set_placeholder', 'PlaceholderEntry',
+    'PALETTE', 'THEME', 'enable_dpi_awareness', 'reveal_window', 'icon', 'apply_theme',
     'Card', 'SegmentedControl', 'Sidebar', 'ScrollArea', 'Tooltip', 'Dropdown', 'Accordion', 'SettingRow',
     'BarChart', 'CardList', 'ProgressSlider', 'Modal',
     'RoundedText', 'SectionCard', 'ResponsiveTable', 'configure_table', 'auto_hide_text_scrollbar',

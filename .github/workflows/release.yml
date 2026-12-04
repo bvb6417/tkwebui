@@ -1,0 +1,72 @@
+name: Test and Release tkwebui
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Windows GUI regression checks
+        run: |
+          python tests/test_popup_monitors.py -v
+          python tests/check_window_chrome.py
+          python tests/check_caption_edges.py
+          python tests/test_native_integration.py
+
+      - name: Build pure-Python wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build hatchling
+          python -m build --outdir dist
+
+      - name: Verify wheel installs cleanly
+        run: |
+          python -m pip install --force-reinstall dist/*.whl
+          python -c "import tkwebui as ui; print(ui.__version__, ui.native_info())"
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-tkwebui
+          path: dist/*
+
+  publish:
+    needs: test-and-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: write
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-tkwebui
+          path: dist
+
+      - name: Publish to PyPI (Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

@@ -6,7 +6,7 @@
 - **不用图片素材**：圆角、图标、开关、仪表等图形都在内存中按 DPI 生成，没有外部 PNG 皮肤文件。
 - **控件多**：覆盖常规 ttk 控件，并提供 Excel 式单元格表格、原生交互图表、日期选择、表单校验、轻提示、数据管理表格、颜色/字体选择等扩展组件。
 - **旧代码好接入**：以 ttk 为主的旧工具，创建窗口后调用一次 `apply_theme(root)`，大部分界面就会换上新样式。
-- **安装或复制即用**：支持 `pip install tkwebui`，也可下载后把 `tkwebui` 文件夹放进自己的项目，想改哪里直接改源码。
+- **复制即用**：不走 pip，下载后把 `tkwebui` 文件夹放进自己的项目即可 import，想改哪里直接改源码。
 
 > A modern, Web-style theme and widget set for Python's built-in tkinter/ttk. Standard library only,
 > no image assets, includes an Excel-like spreadsheet with copy/paste and native interactive charts.
@@ -34,16 +34,21 @@
 
 ## 快速开始
 
-安装控件库：
+### 1. 通过 pip 安装
 
 ```bash
+# 纯 Python 标准库版（默认）
 python -m pip install tkwebui
+
+# 可选：Windows x64（Python 3.8–3.13）原生绘制加速运行时，消除缩放/恢复黑闪
+python -m pip install "tkwebui[native]"
 ```
 
-需要 Python 3.8+ 和可用的 Tkinter；Linux 可能需要通过系统包管理器安装 `python3-tk`。wheel 安装控件库，完整演示程序在 GitHub 源码和源码发行包中。
+安装 `tkwebui[native]` 后，只需把 `import tkwebui` 写在 `import tkinter` 之前即可自动启用隔离的原生绘制运行时；如果先导入了 `tkinter`、或在非 Windows x64 / Tcl 9.0 环境下，会自动静默回退到系统自带 Tk，不报错。可通过 `TKWEBUI_NO_NATIVE=1` 手动关闭原生运行时，通过 `ui.native_info()` 查看当前加载状态。
 
-1. 在本页点击 **Code → Download ZIP** 并解压（或 `git clone`）。
-2. 运行演示，看看所有控件（共 12 页）：
+### 2. 最小示例与演示
+
+1. 运行演示，查看全部 12 页控件：
 
    ```bash
    python demo.py
@@ -51,22 +56,26 @@ python -m pip install tkwebui
 
    `python demo.py --page 7` 可以直接打开第 7 页（单元格表格）。
 
-3. 把 `tkwebui` 文件夹复制到你的脚本旁边，然后：
+2. 最小接入代码：
 
    ```python
+   import tkwebui as ui        # 放在 import tkinter 之前以自动启用可选原生运行时
    import tkinter as tk
    from tkinter import ttk
-   from tkwebui import enable_dpi_awareness, apply_theme, Spreadsheet, LineChart
 
-   enable_dpi_awareness()      # 在创建 Tk() 之前调用，高分屏下不发虚
+   ui.enable_dpi_awareness()   # 在创建 Tk() 之前调用，高分屏下不发虚
    root = tk.Tk()
-   apply_theme(root)           # 在创建控件之前调用
+   root.withdraw()
+   ui.apply_theme(root)        # 默认同时开启普通 ttk.Scrollbar 按需自动显隐
 
    ttk.Button(root, text='保存', style='Primary.TButton').pack(padx=16, pady=8)
-   Spreadsheet(root, data=[['项目', '数量'], ['资料整理', '12']], rows=12, columns=6).pack(fill='both', expand=True)
-   LineChart(root, values=[12, 18, 14, 26, 23], labels=['一', '二', '三', '四', '五']).pack(fill='both', expand=True)
+   ui.Spreadsheet(root, data=[['项目', '数量'], ['资料整理', '12']], rows=12, columns=6).pack(fill='both', expand=True)
+   ui.LineChart(root, values=[12, 18, 14, 26, 23], labels=['一', '二', '三', '四', '五']).pack(fill='both', expand=True)
+   ui.reveal_window(root)      # Windows 下 DWM Cloak 布局 settle 后再显窗，避免启动闪烁
    root.mainloop()
    ```
+
+   如需关闭普通 `ttk.Scrollbar` 的默认自动显隐，可传 `apply_theme(root, auto_hide_scrollbars=False)`，或对单个滚动条设置 `bar._tkwebui_auto_hide = False` / `ui.detach_auto_hide(bar)`。
 
 更多例子见 [examples/](examples/)。
 

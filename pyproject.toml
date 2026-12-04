@@ -19,6 +19,14 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+native = [
+    "tk-native-win>=0.1.0; sys_platform == 'win32' and platform_machine == 'AMD64' and python_version < '3.14'",
+]
+pillow = [
+    "Pillow>=9.0",
+]
+
 [project.urls]
 Homepage = "https://github.com/bvb6417/tkwebui"
 Documentation = "https://github.com/bvb6417/tkwebui#readme"

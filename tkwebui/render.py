@@ -53,16 +53,22 @@ def _windows_api():
     _token=token;_gdip=dll;atexit.register(dll.GdiplusShutdown,token)
     return dll
 
-def _png(width,height,rgba):
+def _png(width,height,rgba,*,channels=4,level=1):
     def chunk(name,data):return struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data)&0xffffffff)
-    stride=width*4
-    raw=b''.join(b'\0'+rgba[y*stride:(y+1)*stride] for y in range(height))
-    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,2))+chunk(b'IEND',b'')
+    stride=width*channels
+    mv=memoryview(rgba)
+    raw=b'\0'+b'\0'.join(mv[y:y+stride] for y in range(0,height*stride,stride)) if height else b''
+    color_type=6 if channels==4 else 2
+    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,color_type,0,0,0))+chunk(b'IDAT',zlib.compress(raw,level))+chunk(b'IEND',b'')
+
+def _ppm(width,height,rgb):
+    return f'P6\n{width} {height}\n255\n'.encode('ascii')+rgb
 
 class SmoothImage:
     """A short-lived drawing surface. Keep the returned PhotoImage alive in Tk."""
-    def __init__(self,master,width,height,*,software=False):
+    def __init__(self,master,width,height,*,software=False,background=None):
         self.master=master;self.width=max(1,int(math.ceil(width)));self.height=max(1,int(math.ceil(height)))
+        self.background=background
         self.api=None;self.bitmap=ctypes.c_void_p();self.graphics=ctypes.c_void_p()
         self.pens={};self.brushes={};self.colors={};self.closed=False
         if sys.platform=='win32' and not software:
@@ -77,13 +83,25 @@ class SmoothImage:
                 if self.graphics:self.api.GdipDeleteGraphics(self.graphics)
                 if self.bitmap:self.api.GdipDisposeImage(self.bitmap)
                 self.api=None
-        if self.api is None:self.buffer=bytearray(self.width*self.height*4)
+        if self.api is None:
+            if background is not None:
+                r,g,b=self._color(background)
+                self.buffer=bytearray(bytes((r,g,b,255))*(self.width*self.height))
+            else:
+                self.buffer=bytearray(self.width*self.height*4)
+        elif background is not None:
+            self.rectangle((0,0,self.width,self.height),background)
         self.backend='gdi+' if self.api else 'coverage'
     @staticmethod
     def _check(status):
         if status:raise OSError(f'GDI+ status {status}')
     def _color(self,color):
         if color not in self.colors:
+            if isinstance(color,str) and len(color)==7 and color[0]=='#':
+                try:
+                    self.colors[color]=(int(color[1:3],16),int(color[3:5],16),int(color[5:7],16))
+                    return self.colors[color]
+                except ValueError:pass
             self.colors[color]=tuple(round(c/257) for c in self.master.winfo_rgb(color))
         return self.colors[color]
     def _argb(self,color):
@@ -167,12 +185,35 @@ class SmoothImage:
         if self.api:self._check(self.api.GdipFillRectangle(self.graphics,self._brush(color),x1,y1,x2-x1,y2-y1));return
         self._paint(bounds,color,lambda x,y:1)
     def rgba(self):
-        if not self.api:return bytes(self.buffer)
+        if not self.api:return self.buffer
         self._check(self.api.GdipFlush(self.graphics,1))
-        bgra=bytes(self.buffer);rgba=bytearray(len(bgra))
-        rgba[0::4]=bgra[2::4];rgba[1::4]=bgra[1::4];rgba[2::4]=bgra[0::4];rgba[3::4]=bgra[3::4]
-        return bytes(rgba)
-    def photo(self):return tk.PhotoImage(master=self.master,data=_png(self.width,self.height,self.rgba()),format='png')
+        mv=memoryview(self.buffer).cast('B')
+        rgba=bytearray(len(mv))
+        rgba[0::4]=mv[2::4];rgba[1::4]=mv[1::4];rgba[2::4]=mv[0::4];rgba[3::4]=mv[3::4]
+        return rgba
+    def rgb(self):
+        if self.api:
+            self._check(self.api.GdipFlush(self.graphics,1))
+            mv=memoryview(self.buffer).cast('B')
+            out=bytearray(self.width*self.height*3)
+            out[0::3]=mv[2::4];out[1::3]=mv[1::4];out[2::3]=mv[0::4]
+            return out
+        mv=memoryview(self.buffer)
+        out=bytearray(self.width*self.height*3)
+        out[0::3]=mv[0::4];out[1::3]=mv[1::4];out[2::3]=mv[2::4]
+        return out
+    def photo(self,target=None):
+        if self.background is not None:
+            data=_ppm(self.width,self.height,self.rgb())
+            if target is not None:
+                target.configure(data=data,format='ppm')
+                return target
+            return tk.PhotoImage(master=self.master,data=data,format='ppm')
+        data=_png(self.width,self.height,self.rgba())
+        if target is not None:
+            target.configure(data=data,format='png')
+            return target
+        return tk.PhotoImage(master=self.master,data=data,format='png')
     def close(self):
         if self.closed:return
         self.closed=True

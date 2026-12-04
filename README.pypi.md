@@ -6,7 +6,12 @@ Modern Web-style themes and widgets for Python's `tkinter` / `ttk`.
 ## Installation / 安装
 
 ```bash
+# Pure Python (standard library only) / 纯标准库版本
 python -m pip install tkwebui
+
+# Optional: Windows x64 (Python 3.8–3.13) native-paint Tcl/Tk runtime
+# 可选：Windows x64 原生绘制加速运行时，消除缩放/恢复黑闪
+python -m pip install "tkwebui[native]"
 ```
 
 Requires Python 3.8+ with Tkinter available. Developed and tested on Windows 11
@@ -21,26 +26,31 @@ JPEG, WebP and additional image formats.
 ## Quick start / 快速开始
 
 ```python
+import tkwebui as ui        # Import before tkinter to auto-activate tkwebui[native]
 import tkinter as tk
 from tkinter import ttk
-import tkwebui as ui
 
 ui.enable_dpi_awareness()
 root = tk.Tk()
+root.withdraw()
 root.title("TkWebUI example")
-ui.apply_theme(root)
+ui.apply_theme(root)        # Standard ttk.Scrollbar auto-hides when content fits
 ttk.Entry(root).pack(padx=24, pady=12)
 ttk.Button(root, text="Save", style="Primary.TButton").pack(padx=24, pady=12)
+ui.reveal_window(root)      # DWM-cloaked reveal on Windows to avoid startup flash
 root.mainloop()
 ```
 
 Call `enable_dpi_awareness()` before creating the Tk root, and `apply_theme(root)`
-before creating widgets.
+before creating widgets. To disable automatic hiding on standard `ttk.Scrollbar`
+widgets, pass `apply_theme(root, auto_hide_scrollbars=False)` or call
+`ui.detach_auto_hide(bar)` on individual scrollbars.
 
-The library provides menus, dropdowns, tooltips, dialogs, cards, navigation,
-tables, an editable spreadsheet, charts, date pickers and form controls.
-Version 0.3.2 fixes dropdown and tooltip positioning on secondary monitors,
-including negative virtual-desktop coordinates.
+## What's new in 0.4.0
+
+- **Performance**: faster `apply_theme` startup, native 9-slice `Card` frames (no extra child `Canvas` HWND), lazy `<<ThemeChanged>>` delivery, retained Canvas item pools in `Spreadsheet`, incremental `CardList` updates, persistent day cells in `CalendarPopup`, and raw PPM rendering for opaque `DonutChart`, `Meter`, `ColorPicker`, and `ImageViewer` surfaces.
+- **On-demand scrollbars & defaults**: standard `ttk.Scrollbar` (`grid` and `pack`) auto-hides until content overflows; `AutoScrollbar` preserves `pack` sibling order; `RoundedText` creates a horizontal bar only when `wrap="none"`; `DataTable` aligns its scrollbar below the heading; dotted focus rings disabled across controls; `reveal_window(root)` added.
+- **Optional native Win32 runtime (`tkwebui[native]`)**: automatically activates `tk-native-win` when `tkwebui` is imported before `tkinter` on Windows x64 Python 3.8–3.13, with silent fallback elsewhere; `WindowChrome` adds lightweight theme-background `WM_ERASEBKGND` mitigation on stock Tk and auto-cooperates with `::tk::native::stats` when active.
 
 ## Demo and documentation
 

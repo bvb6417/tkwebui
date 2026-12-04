@@ -8,15 +8,15 @@ from datetime import date
 from pathlib import Path
 import random
 import sys
-import tkinter as tk
-from tkinter import ttk
 import traceback
-
 sys.dont_write_bytecode = True
 BASE = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
+# Import tkwebui before tkinter so optional tk-native-win activates automatically.
 import tkwebui as ui
+import tkinter as tk
+from tkinter import ttk
 from tkwebui import (RoundedText, SectionCard, configure_table, ThemedCombobox, ThemedMenu,
                      MenuButton, OptionMenu, RoundedListbox, SquareSwitch, SortableTreeview, Spreadsheet)
 
@@ -456,7 +456,7 @@ class Gallery(tk.Tk):
         window._chrome = chrome
         def close():
             chrome.detach(); window.destroy()
-        chrome.on_close = close
+        chrome.close_action = close
         window.protocol('WM_DELETE_WINDOW', close)
         area = ttk.Frame(window, padding=self.px(20)); area.pack(fill='both', expand=True)
         ttk.Entry(area).pack(fill='x', pady=self.px(12))
@@ -624,6 +624,10 @@ class Gallery(tk.Tk):
         ttk.Button(box, text='以弹窗选择字体', command=choose_font).pack(anchor='w', pady=6)
 
     def close(self):
+        try:
+            self.withdraw()
+        except tk.TclError:
+            pass
         loading = self.refs.get('loading')
         if loading:
             loading.stop()
