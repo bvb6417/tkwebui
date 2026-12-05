@@ -18,7 +18,7 @@ from __future__ import annotations
 import os as _os
 import sys as _sys
 
-__version__ = '0.4.0'
+__version__ = '0.4.1'
 
 _native_module = None
 _native_status = 'not_installed'

@@ -14,6 +14,11 @@
 
 ![Excel 式单元格表格：矩形选区与 Ctrl+点击追加的非连续选区](docs/images/spreadsheet-selection.png)
 
+## 控件 Gallery
+
+从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包运行 `python gallery.py`，即可浏览 38 个无动画控件页面。`python gallery.py --page cardlist` 直接打开 240 行卡片列表。窗口与系统分组的“性能对照”页列出了基准条件及结果。
+
+
 ## 如何选择：TkWebUI 还是 TkWin11
 
 [TkWin11](https://github.com/bvb6417/tkwin11) 由 TkWebUI 分支而来，两者的控件大体相同，取舍不同：

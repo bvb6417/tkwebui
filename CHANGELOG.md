@@ -1,5 +1,11 @@
 # 更新记录
 
+## 0.4.1 — 2026-12-05
+
+- CardList 仅为可见行及上下缓冲行创建 Canvas 图元。240 行基准的缩放中位耗时由 69.1 ms 降至 30.3 ms。
+- ScrollArea 在 Tcl 内收集需要处理 Configure 的控件尺寸。WindowChrome 独立处理顶层布局事件，减少设置窗口尺寸时非客户区导致的重复布局。
+- 新增无动画的 38 页控件 Gallery，可运行 `python gallery.py`。本机测试条件与跨主题对照见 `docs/gallery-benchmark.json`。
+
 ## 0.4.0 — 2026-12-04
 
 - **性能强化**：

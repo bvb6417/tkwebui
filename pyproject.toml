@@ -42,6 +42,6 @@ packages = ["tkwebui"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/tkwebui", "/tests", "/docs", "/examples",
-    "/demo.py", "/LICENSE", "/README.md",
+    "/gallery.py", "/demo.py", "/LICENSE", "/README.md",
     "/README.pypi.md", "/CHANGELOG.md", "/pyproject.toml",
 ]

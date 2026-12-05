@@ -56,6 +56,7 @@ class WindowChrome:
         self.drag_widgets = list(drag_widgets)
         # resizable() per axis, and the client size a fixed axis must keep.
         self._resize_axes = (True, True)
+        self._pending_wrapper_size = None
         self._fixed_size = None
         self._size_job = None
         self._geometry_originals = {}
@@ -67,6 +68,10 @@ class WindowChrome:
         self.c, self.w = ctypes, w
         self.u = ctypes.WinDLL('user32', use_last_error=True)
         self.g = ctypes.WinDLL('gdi32', use_last_error=True)
+        self.u.GetMenu.argtypes = [w.HWND]
+        self.u.GetMenu.restype = w.HMENU
+        self.u.AdjustWindowRectEx.argtypes = [ctypes.POINTER(w.RECT), w.DWORD, w.BOOL, w.DWORD]
+        self.u.AdjustWindowRectEx.restype = w.BOOL
         self.dwm = ctypes.WinDLL('dwmapi', use_last_error=True)
         self.PROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
         self.ENUMPROC = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -163,9 +168,16 @@ class WindowChrome:
             for seq, cb in [('<ButtonPress-1>', self.drag), ('<B1-Motion>', self.drag_motion),
                             ('<ButtonRelease-1>', self.end_drag), ('<Double-Button-1>', self.double_click)]:
                 self._bindings.append((widget, seq, widget.bind(seq, cb, add='+')))
-        for seq, cb in [('<Escape>', self.cancel_drag), ('<Configure>', self.schedule_cache),
-                        ('<Map>', self.schedule_cache), ('<Destroy>', self._window_destroyed)]:
-            self._bindings.append((root, seq, root.bind(seq, cb, add='+')))
+        self._bindings.append((root, '<Escape>', root.bind('<Escape>', self.cancel_drag, add='+')))
+        # The default toplevel bindtag also receives every child's geometry
+        # event. Only root geometry affects the cached native hit-test regions.
+        self._host_tag = f'TkWebUIChrome{id(self)}'
+        root.bindtags((*root.bindtags(), self._host_tag))
+        self._host_bindings = []
+        for seq, cb in [('<Configure>', self.schedule_cache), ('<Map>', self.schedule_cache),
+                        ('<Destroy>', self._window_destroyed)]:
+            command = root.bind_class(self._host_tag, seq, cb)
+            self._host_bindings.append((seq, command))
         self._attach_job = root.after_idle(self.attach)
 
     def attach(self):
@@ -416,6 +428,15 @@ class WindowChrome:
                 lower = self.root.minsize()
                 upper = self.root.maxsize()
                 self._fixed_size = tuple(max(lower[i], min(upper[i], int(match.group(i + 1)))) for i in (0, 1))
+                # Tk adds the non-client frame when sizing its wrapper, although
+                # our WM_NCCALCSIZE gives that space to the client. Match only
+                # the exact frame-inclusive request made for this geometry().
+                self._pending_wrapper_size = None
+                if not self.u.GetMenu(self.hwnd) and not self.root.wm_grid():
+                    frame = self.w.RECT(0, 0, *self._fixed_size)
+                    if self.u.AdjustWindowRectEx(self.c.byref(frame), self.original_style, False,
+                                                 self.original_exstyle):
+                        self._pending_wrapper_size = (frame.right-frame.left, frame.bottom-frame.top)
             result = original(value)
             if match and self.attached:
                 # Tk re-adds its frame size; restore the exact requested size.
@@ -428,6 +449,7 @@ class WindowChrome:
         self.root.geometry = self.root.wm_geometry = geometry
 
     def _apply_fixed_size(self, all_axes=False):
+        self._pending_wrapper_size = None
         self._size_job = None
         if not self.attached or self._fixed_size is None or self.u.IsIconic(self.hwnd) or self.u.IsZoomed(self.hwnd):
             return
@@ -435,7 +457,8 @@ class WindowChrome:
         self.u.GetWindowRect(self.hwnd, self.c.byref(rect))
         width = rect.right - rect.left if self._resize_axes[0] and not all_axes else self._fixed_size[0]
         height = rect.bottom - rect.top if self._resize_axes[1] and not all_axes else self._fixed_size[1]
-        self.u.SetWindowPos(self.hwnd, None, 0, 0, width, height, 0x0002 | 0x0004 | 0x0010)
+        if (width, height) != (rect.right - rect.left, rect.bottom - rect.top):
+            self.u.SetWindowPos(self.hwnd, None, 0, 0, width, height, 0x0002 | 0x0004 | 0x0010)
 
     def install_resize_handles(self):
         # Tk child HWNDs cover the client edges after WM_NCCALCSIZE removes
@@ -566,6 +589,13 @@ class WindowChrome:
 
     def window_proc(self, hwnd, message, wparam, lparam):
         try:
+            if message == 0x0046 and lparam and self._pending_wrapper_size is not None:
+                pos = self.c.cast(lparam, self.c.POINTER(self.WindowPos)).contents
+                if (not pos.flags & 0x0001 and not self._native_moving
+                        and (pos.cx, pos.cy) == self._pending_wrapper_size
+                        and not self.u.IsZoomed(hwnd) and not self.u.IsIconic(hwnd)):
+                    pos.cx, pos.cy = self._fixed_size
+                    self._pending_wrapper_size = None
             if message == 0x0113 and wparam == self._erase_timer_id:  # WM_TIMER
                 self.u.KillTimer(hwnd, self._erase_timer_id)
                 self.end_erase_guard()
@@ -893,6 +923,12 @@ class WindowChrome:
         if self._sidebar_brush is not None:
             self.g.DeleteObject(self._sidebar_brush)
             self._sidebar_brush = None
+        for seq, command in self._host_bindings:
+            self.root.unbind_class(self._host_tag, seq)
+            self.root._root().deletecommand(command)
+        self._host_bindings.clear()
+        if self.root.winfo_exists():
+            self.root.bindtags(tuple(tag for tag in self.root.bindtags() if tag != self._host_tag))
         for widget, seq, funcid in self._bindings:
             if widget.winfo_exists():
                 unbind(widget, seq, funcid)

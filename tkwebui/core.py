@@ -771,22 +771,40 @@ class ScrollArea(ttk.Frame):
         try:
             self.canvas.itemconfigure(self.window, state='normal')
             self.place(x=width + 8, y=0, width=width, height=height)
-            def walk(widget):
-                yield widget
-                for child in widget.winfo_children():
-                    if not isinstance(child, tk.Toplevel):
-                        yield from walk(child)
+            # Gather layout and binding information inside Tcl, in one bridge
+            # call per pass. Deliver the same synthetic events through Tk.
+            query = "::tkwebui::bound_geometry"
+            if not self.tk.call("info", "commands", query):
+                self.tk.eval("""
+                    namespace eval ::tkwebui {}
+                    proc ::tkwebui::bound_geometry {node} {
+                        set result {}
+                        if {[bind $node <Configure>] ne ""} {
+                            lappend result $node [winfo width $node] [winfo height $node]
+                        }
+                        foreach child [winfo children $node] {
+                            if {[winfo toplevel $child] ne $child} {
+                                lappend result {*}[::tkwebui::bound_geometry $child]
+                            }
+                        }
+                        return $result
+                    }
+                """)
             sizes = {}
             for _ in range(8):
                 self.update_idletasks()
-                changed = [w for w in walk(self) if sizes.get(w) != (w.winfo_width(), w.winfo_height())]
+                values = iter(self.tk.splitlist(self.tk.call(query, self._w)))
+                changed = [(str(path), w, h) for path, w, h in zip(values, values, values)
+                           if sizes.get(str(path)) != (w, h)]
                 if not changed:
                     break
-                for w in changed:
-                    sizes[w] = (w.winfo_width(), w.winfo_height())
-                    if w.bind('<Configure>'):
-                        w.event_generate('<Configure>', x=w.winfo_x(), y=w.winfo_y(),
-                                         width=sizes[w][0], height=sizes[w][1])
+                for path, w, h in changed:
+                    if self.tk.getboolean(self.tk.call('winfo', 'exists', path)):
+                        sizes[path] = (w, h)
+                        self.tk.call('event', 'generate', path, '<Configure>',
+                                     '-x', self.tk.call('winfo', 'x', path),
+                                     '-y', self.tk.call('winfo', 'y', path),
+                                     '-width', w, '-height', h)
             self.refresh()
         finally:
             self._preparing = False
@@ -1081,10 +1099,10 @@ class CardList(ttk.Frame):
     """
     def __init__(self, master, on_action, **kwargs):
         super().__init__(master, **kwargs)
-        self.on_action = on_action; self.rows = []; self.items = []; self.active_id = None
+        self.on_action = on_action; self.rows = []; self.items = {}; self.active_id = None
         self.row_index = 0; self.action_index = 0; self.job = None
         self._hover_target = None; self._painted_hover = None
-        self._elide_cache = {}; self._laid_out_width = None; self._row_selected = []
+        self._elide_cache = {}; self._laid_out_width = None; self._row_selected = {}
         self._row_indices = {}; self._dirty_rows = set(); self._full_dirty = True
         self._last_region = None
         self.scale = getattr(self._root(), '_tkwebui_scale', None) or (self.winfo_fpixels('1i') / 96)
@@ -1095,7 +1113,7 @@ class CardList(ttk.Frame):
         self.canvas = tk.Canvas(self, background=PALETTE['bg'], highlightthickness=0, takefocus=True)
         self.bar = ttk.Scrollbar(self, command=self.canvas.yview)
         self.bar._tkwebui_auto_hide = False
-        self.canvas.configure(yscrollcommand=self.bar.set)
+        self.canvas.configure(yscrollcommand=self._view_changed)
         self.canvas.pack(side='left', fill='both', expand=True)
         self.canvas.bind('<Configure>', self._configured)
         self.canvas.bind('<MouseWheel>', self.wheel)
@@ -1129,45 +1147,45 @@ class CardList(ttk.Frame):
         self.hover_box = self.canvas.create_image(0, 0, state='hidden')
 
     def _configured(self, event=None):
-        w = max(50, self.canvas.winfo_width() - 2)
-        if w != self._laid_out_width:
-            self._full_dirty = True
-            self.schedule()
-        else:
-            self._sync_scrollbar()
+        self.schedule()
+
+    def _view_changed(self, first, last):
+        self.bar.set(first, last)
+        self.schedule()
 
     def set_rows(self, rows, active_id, *, addresses=True, density='标准'):
         self.rows = list(rows); self.active_id = active_id; self.addresses = addresses
         self._row_indices = {row['id']: i for i, row in enumerate(self.rows)}
         self._hover_target = None; self._painted_hover = None
-        self.canvas.itemconfigure(self.hover_box, state='hidden')
+        self.canvas.itemconfigure(self.hover_box, state='hidden', tags=())
         self.row_height = self.px({'紧凑': 60, '标准': 68, '宽松': 80}[density])
-        for group in self.items:
-            for value in group.values():
-                for item in value if isinstance(value, list) else [value]:
-                    self.canvas.delete(item)
-        self.items = []
-        self._row_selected = [None] * len(self.rows)
-        self._full_dirty = True; self._dirty_rows.clear()
-        for index, row in enumerate(self.rows):
-            tags = (f'row:{index}',)
-            group = {'fills': [self.canvas.create_rectangle(0, 0, 0, 0, width=0, tags=tags) for _ in range(2)],
-                     'edges': [self.canvas.create_line(0, 0, 0, 0, tags=tags) for _ in range(4)],
-                     'corners': [self.canvas.create_image(0, 0, anchor='nw', tags=tags) for _ in range(4)],
-                     'logo': self.canvas.create_image(0, 0, anchor='nw', tags=tags)}
-            for key, font, foreground, anchor in [('mark', ('Microsoft YaHei UI', 12, 'bold'), row['color'], 'center'),
-                ('name', ('Microsoft YaHei UI', 10, 'bold'), PALETTE['fg'], 'w'),
-                ('tag', ('Microsoft YaHei UI', 9), PALETTE['muted'], 'w'),
-                ('detail', ('Microsoft YaHei UI', 10), PALETTE['muted'], 'w'),
-                ('status', ('Microsoft YaHei UI', 10), PALETTE['blue'], 'e')]:
-                group[key] = self.canvas.create_text(0, 0, text=row.get(key, ''), font=font, fill=foreground, anchor=anchor, tags=tags)
-            group['hits'] = [self.canvas.create_rectangle(0, 0, 0, 0, outline='', tags=(*tags, 'action:' + action))
-                             for action in ('use', 'edit', 'menu')]
-            group['actions'] = [self.canvas.create_image(0, 0, tags=(*tags, 'action:' + action))
-                                for action in ('use', 'edit', 'menu')]
-            self.items.append(group)
+        for index in self.items:
+            self.canvas.delete(f'row:{index}')
+        self.items.clear()
+        self._row_selected.clear()
+        self._full_dirty = True
+        self._dirty_rows.clear()
         self.row_index = min(self.row_index, max(0, len(self.rows) - 1))
         self.schedule()
+
+    def _create_group(self, index):
+        row = self.rows[index]
+        tags = (f'row:{index}',)
+        group = {'fills': [self.canvas.create_rectangle(0, 0, 0, 0, width=0, tags=tags) for _ in range(2)],
+                 'edges': [self.canvas.create_line(0, 0, 0, 0, tags=tags) for _ in range(4)],
+                 'corners': [self.canvas.create_image(0, 0, anchor='nw', tags=tags) for _ in range(4)],
+                 'logo': self.canvas.create_image(0, 0, anchor='nw', tags=tags)}
+        for key, font, foreground, anchor in [('mark', ('Microsoft YaHei UI', 12, 'bold'), row['color'], 'center'),
+            ('name', ('Microsoft YaHei UI', 10, 'bold'), PALETTE['fg'], 'w'),
+            ('tag', ('Microsoft YaHei UI', 9), PALETTE['muted'], 'w'),
+            ('detail', ('Microsoft YaHei UI', 10), PALETTE['muted'], 'w'),
+            ('status', ('Microsoft YaHei UI', 10), PALETTE['blue'], 'e')]:
+            group[key] = self.canvas.create_text(0, 0, text=row.get(key, ''), font=font, fill=foreground, anchor=anchor, tags=tags)
+        group['hits'] = [self.canvas.create_rectangle(0, 0, 0, 0, outline='', tags=(*tags, 'action:' + action))
+                         for action in ('use', 'edit', 'menu')]
+        group['actions'] = [self.canvas.create_image(0, 0, tags=(*tags, 'action:' + action))
+                            for action in ('use', 'edit', 'menu')]
+        self.items[index] = group
 
     def set_active(self, key):
         if key == self.active_id:
@@ -1212,7 +1230,7 @@ class CardList(ttk.Frame):
         row = self.rows[i]; group = self.items[i]
         y = i * (h + self.gap)
         selected = row['id'] == self.active_id
-        state_changed = self._row_selected[i] != selected
+        state_changed = self._row_selected.get(i) != selected
         self._row_selected[i] = selected
         fill, edge, corners, logo, actions, _, _ = self.faces[selected]
         c = self.canvas
@@ -1271,24 +1289,34 @@ class CardList(ttk.Frame):
         if not self.winfo_exists():
             return
         w = max(50, self.canvas.winfo_width() - 2); h = self.row_height; r = self.px(5) + 1
-        if self._full_dirty or w != self._laid_out_width:
-            self._laid_out_width = w
-            self._full_dirty = False
-            self._dirty_rows.clear()
-            for i in range(len(self.rows)):
-                self._paint_row(i, w, h, r, geometry=True)
-            total = max(1, len(self.rows) * (h + self.gap) - self.gap)
-            region = (0, 0, w, total)
-            if region != self._last_region:
-                self._last_region = region
-                self.canvas.configure(scrollregion=region)
-            self._sync_scrollbar()
-        elif self._dirty_rows:
-            dirty = list(self._dirty_rows)
-            self._dirty_rows.clear()
-            for i in dirty:
-                if 0 <= i < len(self.rows):
-                    self._paint_row(i, w, h, r, geometry=False)
+        stride = h + self.gap
+        region = (0, 0, w, max(1, len(self.rows) * stride - self.gap))
+        if region != self._last_region:
+            self._last_region = region
+            self.canvas.configure(scrollregion=region)
+        top = self.canvas.canvasy(0)
+        first = max(0, int(top // stride) - 1)
+        stop = min(len(self.rows), int((top + self.canvas.winfo_height()) // stride) + 2)
+        visible = range(first, stop)
+        for index in tuple(self.items):
+            if index not in visible:
+                if self._painted_hover and self._painted_hover[0] == index:
+                    self.canvas.itemconfigure(self.hover_box, state='hidden', tags=())
+                    self._painted_hover = None
+                self.canvas.delete(f'row:{index}')
+                del self.items[index]
+                self._row_selected.pop(index, None)
+        resized = self._full_dirty or w != self._laid_out_width
+        for index in visible:
+            fresh = index not in self.items
+            if fresh:
+                self._create_group(index)
+            if fresh or resized or index in self._dirty_rows:
+                self._paint_row(index, w, h, r, geometry=fresh or resized)
+        self._dirty_rows.clear()
+        self._full_dirty = False
+        self._laid_out_width = w
+        self._sync_scrollbar()
         self.paint_hover()
 
     def target(self, event):
@@ -1319,15 +1347,17 @@ class CardList(ttk.Frame):
             self._hover_target = None; self.paint_hover()
     def paint_hover(self):
         previous = self._painted_hover
-        if previous is not None and previous[0] < len(self.items):
+        if previous is not None and previous[0] in self.items:
             i, j = previous; selected = self.rows[i]['id'] == self.active_id
             self.canvas.itemconfigure(self.items[i]['actions'][j], image=self.faces[selected][4][j])
         self._painted_hover = self._hover_target
         if self._hover_target is None:
-            self.canvas.itemconfigure(self.hover_box, state='hidden'); return
+            self.canvas.itemconfigure(self.hover_box, state='hidden', tags=()); return
         i, j = self._hover_target
-        if i >= len(self.items):
-            self.clear_hover(); return
+        if i not in self.items:
+            self.canvas.itemconfigure(self.hover_box, state='hidden', tags=())
+            self._painted_hover = None
+            return
         selected = self.rows[i]['id'] == self.active_id
         fill, edge, corners, logo, actions, hover_face, hover_actions = self.faces[selected]
         w = max(50, self.canvas.winfo_width() - 2)

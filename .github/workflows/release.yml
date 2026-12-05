@@ -39,8 +39,9 @@ jobs:
 
       - name: Verify wheel installs cleanly
         run: |
-          python -m pip install --force-reinstall dist/*.whl
-          python -c "import tkwebui as ui; print(ui.__version__, ui.native_info())"
+          $wheel = (Get-ChildItem dist -Filter *.whl -File).FullName
+          python -m pip install --force-reinstall $wheel
+          python -I -c "import tkwebui as ui; print(ui.__version__, ui.native_info())"
 
       - name: Generate SHA256SUMS
         shell: pwsh
@@ -105,7 +106,10 @@ jobs:
           name: dist-tkwebui
           path: dist
 
+      - name: Select Python distributions
+        run: mkdir packages && cp dist/*.whl dist/*.tar.gz packages/
+
       - name: Publish to PyPI (Trusted Publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: dist
+          packages-dir: packages

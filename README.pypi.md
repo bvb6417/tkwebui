@@ -3,6 +3,11 @@
 Modern Web-style themes and widgets for Python's `tkinter` / `ttk`.
 给 Python 自带的 Tkinter / ttk 换上现代 Web 应用风格的外观，并补齐常用控件。
 
+## 控件 Gallery
+
+从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包运行 `python gallery.py`，即可浏览 38 个无动画控件页面。`python gallery.py --page cardlist` 直接打开 240 行卡片列表。窗口与系统分组的“性能对照”页列出了基准条件及结果。
+
+
 ## Installation / 安装
 
 ```bash

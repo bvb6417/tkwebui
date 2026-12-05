@@ -1,0 +1,40 @@
+{
+  "method": "Windows, 144 DPI, 1720/1840 x 990, 20 measured resizes after 2 warmups, median across 3 fresh processes. Switch alternates cached entry/all pages (10 samples after warmup). Stock is 0.4.0. Final-reference uses the optimized TkWin11 Gallery; matched-reference and optimized-reference-dll use the same Gallery layout and the same reference Tk DLL. CardList uses 240 rows. Local measurements, milliseconds.",
+  "medians_ms": {
+    "stock": {
+      "all": 52.41,
+      "entry": 31.43,
+      "richtext": 32.67,
+      "cardlist": 69.05,
+      "switch": 37.02
+    },
+    "optimized": {
+      "all": 46.28,
+      "entry": 26.54,
+      "richtext": 27.9,
+      "cardlist": 30.28,
+      "switch": 36.46
+    },
+    "final-reference": {
+      "all": 89.5,
+      "entry": 45.66,
+      "richtext": 48.22,
+      "cardlist": 137.63,
+      "switch": 59.28
+    },
+    "matched-reference": {
+      "all": 85.2,
+      "entry": 32.23,
+      "richtext": 43.39,
+      "cardlist": 125.86,
+      "switch": 49.43
+    },
+    "optimized-reference-dll": {
+      "all": 50.19,
+      "entry": 27.3,
+      "richtext": 28.2,
+      "cardlist": 33.54,
+      "switch": 40.18
+    }
+  }
+}
