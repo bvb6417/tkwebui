@@ -189,21 +189,7 @@ class Demo(tk.Tk):
         frames would show the title bar, sidebar and page still resizing. On
         Windows the window is mapped DWM-cloaked (laid out, not composed).
         """
-        cloak = None
-        if sys.platform == 'win32':
-            import ctypes
-            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
-            def cloak(on):
-                value = ctypes.c_int(on)
-                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 13, ctypes.byref(value), 4)  # DWMWA_CLOAK
-            cloak(1)
-        self.deiconify()
-        self.update()       # real size, then the title bar chrome attaches
-        self.update()
-        self.open(page)
-        self.update_idletasks()
-        if cloak is not None:
-            cloak(0)
+        ui.reveal_window(self, lambda: self.open(page))
 
     # ---------------------------------------------------------------- shell
     def styles(self):
@@ -318,7 +304,7 @@ class Demo(tk.Tk):
         else:
             built = None
         page = self.pages[key]
-        if hasattr(page, 'prepare'):
+        if built is not None:
             page.prepare(max(1, self.deck.winfo_width()), max(1, self.deck.winfo_height()))
         page.place(x=0, y=0, width=0, height=0, relwidth=1, relheight=1)
         page.lift()
@@ -385,7 +371,12 @@ class Demo(tk.Tk):
         return ui.icon(self, 'chevrondown' if opened else 'chevronright', self.px(14))
 
     def wrap(self, label, minimum=120):
-        label.bind('<Configure>', lambda e: label.configure(wraplength=max(minimum, e.width)), add='+')
+        def resized(event):
+            width = max(minimum, event.width)
+            if getattr(label, '_wrap_width', None) != width:
+                label._wrap_width = width
+                label.configure(wraplength=width)
+        label.bind('<Configure>', resized, add='+')
         return label
 
     def header(self, body, key, apis=()):
@@ -705,7 +696,7 @@ class Demo(tk.Tk):
             fields.append(e)
         ex.disable_option(fields[:2])
         ex = self.example(body, '输入提示（占位文字）', options=True,
-                          description='框内为空时显示灰色提示，开始输入即消失；聚焦后仍显示到第一次输入为止。提示不是内容：get() 与 textvariable 始终是真实文字。', code='''
+                          description='框内为空时显示灰色提示，开始输入即消失；聚焦时让出插入光标。提示不是内容：get() 与 textvariable 始终是真实文字。', code='''
             ui.PlaceholderEntry(parent, placeholder='请输入用户名')
 
             # 已有控件（包括旧代码里的 ttk.Entry / Combobox / Spinbox / tk.Entry）加一行即可
@@ -1133,8 +1124,9 @@ class Demo(tk.Tk):
         self.header(body, 'progress')
         ex = self.example(body, '确定进度')
         value = self.var(tk.DoubleVar, 65)
+        slider = ui.ProgressSlider(ex.demo, from_=0, to=100, variable=value)
         ui.TextProgress(ex.demo, variable=value, maximum=100).pack(fill='x')
-        ttk.Scale(ex.demo, from_=0, to=100, variable=value).pack(fill='x')
+        slider.pack(fill='x')
 
     def page_meter(self, body):
         self.header(body, 'meter', ('Meter', 'Badge'))
@@ -1317,13 +1309,19 @@ class Demo(tk.Tk):
         self.header(body, 'titlebar', ('WindowChrome',))
         def show():
             win = tk.Toplevel(self)
-            win.geometry('640x320')
+            win.withdraw()
+            win.configure(background=PALETTE['bg'])
+            win.transient(self)
+            x = self.winfo_rootx() + (self.winfo_width() - 640) // 2
+            y = self.winfo_rooty() + (self.winfo_height() - 320) // 2
+            win.geometry(f'640x320+{x}+{y}')
             bar = ttk.Frame(win)
             bar.pack(fill='x')
             title = ttk.Label(bar, text='窗口操作', padding=10)
             title.pack(side='left')
             win._chrome = ui.WindowChrome(win, bar, drag_widgets=(bar, title))
             ttk.Entry(win).pack(fill='x', padx=16, pady=16)
+            ui.reveal_window(win)
         ttk.Button(body, text='打开窗口', command=show).pack(anchor='w')
 
     def page_legacy(self, body):

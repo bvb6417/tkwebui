@@ -1,0 +1,131 @@
+{
+  "upstream": {
+    "tk": {
+      "url": "https://github.com/tcltk/tk.git",
+      "commit": "f0b89d22b06e23dd4a415f5c1fcf6f8e9281d9c5"
+    },
+    "tcl": {
+      "url": "https://github.com/tcltk/tcl.git",
+      "commit": "eea5dbac2620e113f750915cfb87561075082368"
+    }
+  },
+  "files": [
+    {
+      "path": "generic/tkButton.c",
+      "sha256": "b83a5cd5fd0bd88574e64c1b1f38b47296fe63fe3903fea3513bc0c108343762"
+    },
+    {
+      "path": "generic/tkCanvImg.c",
+      "sha256": "796241da88f87bdb15864e26ee5dcb2bd8860ac37cf71a5edf1903b1beceec00"
+    },
+    {
+      "path": "generic/tkCanvWind.c",
+      "sha256": "d7d7b3fb316c566b7b5ce8b79b0da89c69bf9a79c10c701e6029a8c5da5f4691"
+    },
+    {
+      "path": "generic/tkCanvas.c",
+      "sha256": "664b9e627240e078cc5e5356db718d6ab9c95135dc3192a55e9859a11d02fe30"
+    },
+    {
+      "path": "generic/tkFrame.c",
+      "sha256": "afeba361f1f6689a4cef555f8098ac899238a7e2f74520ee2a0103438f26a170"
+    },
+    {
+      "path": "generic/tkGeometry.c",
+      "sha256": "1ae503297e1ec071ca00d9044f005fa01390b7ef76ce46df3933278451e69f5b"
+    },
+    {
+      "path": "generic/tkImage.c",
+      "sha256": "c5a5e20fe223b4b633eb6e6d471d1e8ee2b16ec3beb25505fd92ec34a8f3dc39"
+    },
+    {
+      "path": "generic/tkInt.h",
+      "sha256": "7f1205b496f1b06c9b4d702e76394177104abb07b6ac2bb1bc1266e158a98096"
+    },
+    {
+      "path": "generic/tkText.c",
+      "sha256": "cade63a659ed363ce9c16120f08c5b4b283498de6eb9ed791e342319c6d7c364"
+    },
+    {
+      "path": "generic/tkTextDisp.c",
+      "sha256": "c335efdcb7a115692dc0e2757fb44edf229bb9742cb580a037626602b9dc07b8"
+    },
+    {
+      "path": "generic/tkWindow.c",
+      "sha256": "d22ab69b6290e3f7d04e10a81d2f51baeeaad9f6bdde267f9af7dd53b13296c4"
+    },
+    {
+      "path": "generic/ttk/ttkClamTheme.c",
+      "sha256": "c0218dcf1926b4d219fe172f551a5e79cf4fcea17f508ae51f857a6f39aa9b1d"
+    },
+    {
+      "path": "generic/ttk/ttkElements.c",
+      "sha256": "fef97131ec996ac55e679e423cddd7abedadbfec22526df8f42ec67ff864da66"
+    },
+    {
+      "path": "generic/ttk/ttkImage.c",
+      "sha256": "e001453575b81553541159a22f3fe7b8495556013f09466364ae590cfd69e7a1"
+    },
+    {
+      "path": "generic/ttk/ttkLayout.c",
+      "sha256": "9436707ffe6bb4171d19e02e2cfc852c329f47923b707cbf2b94c44eaf0ad8b6"
+    },
+    {
+      "path": "generic/ttk/ttkTheme.c",
+      "sha256": "83d077b5ada33ffaa7c1c549b91076a44dd4f740a5d9d1cedb4e7dfe9207375d"
+    },
+    {
+      "path": "generic/ttk/ttkThemeInt.h",
+      "sha256": "8c4e824e056868551484362cd62d5f11c7be6588baecd755aa5d891054431eaf"
+    },
+    {
+      "path": "generic/ttk/ttkWidget.c",
+      "sha256": "48688dcb7692353071520c12b62cc7b44e5b9a7436beca909eb14ee0389ddb70"
+    },
+    {
+      "path": "generic/ttk/ttkWidget.h",
+      "sha256": "4dae57f17deee5bf36115af32c2205ca3c3c270e3dd2fd884228524f86aecb13"
+    },
+    {
+      "path": "win/makefile.vc",
+      "sha256": "6734b152d2d6d2b9ccd44ced2a48bbf8420d6927e04ea6e4910c027197c155fb"
+    },
+    {
+      "path": "win/tkWinButton.c",
+      "sha256": "1b05e2b8126b3b0211db864238389e69490254a2564a1ffad36976f92ba51bed"
+    },
+    {
+      "path": "win/tkWinDraw.c",
+      "sha256": "f713818819f8ae4d6157a6d183902225bcaf7494ab4e96baabd84fe888483219"
+    },
+    {
+      "path": "win/tkWinFont.c",
+      "sha256": "7f52d4ad4396edf66baf11f2716ccf782a157eca8ad067c9850d1df7a6e57bb8"
+    },
+    {
+      "path": "win/tkWinInit.c",
+      "sha256": "f9732ad45e2e9f95eb2fae41e8a9aa19964186a8d97a8b5223f6868f0f0b30fb"
+    },
+    {
+      "path": "win/tkWinWindow.c",
+      "sha256": "34959d5d65187e295dbd49529c0e05af651b8f7ded191916e47caeef801bb6f5"
+    },
+    {
+      "path": "win/tkWinWm.c",
+      "sha256": "dbabe4d37df7b3e67b7066feda49f48c294eef208676486784c2c37a12c146ab"
+    },
+    {
+      "path": "win/tkWinX.c",
+      "sha256": "ea47b4cc267f38770cf5bcbafeafdc9cd44f15fc5167845be133ba529c7f36e3"
+    },
+    {
+      "path": "win/tkWinNative.c",
+      "sha256": "464aa281fac34dc7881ef3996cab8579a147cbf1d5bad51cb84dc9b0534373f4"
+    },
+    {
+      "path": "win/tkWinNative.h",
+      "sha256": "ce4d5252066fab929952773b3e4cc7b78273aa34fcf518537c0509ecea9ab2d2"
+    }
+  ],
+  "gallery_runtime_sha256": "c864412b4e16b936817735c4353afd9a69d8a3c37d1f8e9517bf2c06390c81eb"
+}

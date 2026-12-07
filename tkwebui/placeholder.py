@@ -2,8 +2,7 @@
 
 The hint is a separate label laid over the field, never text inside it, so
 get(), textvariable, show='●', validation and readonly behave exactly as
-without a hint. Like Windows 11 it stays visible while the field has focus and
-disappears as soon as there is content.
+without a hint. Editable fields uncover their insertion caret as soon as focused.
 
     set_placeholder(existing_entry, '请输入用户名')      # any entry-like widget
     PlaceholderEntry(parent, placeholder='搜索')          # convenience class
@@ -73,6 +72,8 @@ class Placeholder:
         w = self.widget
         if not w.winfo_exists():
             return 'break'
+        if sequence == '<ButtonPress-1>' and not _disabled(w):
+            w.focus_set()
         w.event_generate(sequence, x=event.x_root - w.winfo_rootx(), y=event.y_root - w.winfo_rooty())
         return 'break'
 
@@ -87,7 +88,7 @@ class Placeholder:
 
     def schedule(self, event=None):
         if not self.closed and self.job is None:
-            self.job = self.widget.after(16, self.refresh)
+            self.job = self.widget.after_idle(self.refresh)
 
     def hook_variable(self):
         w = self.widget
@@ -115,7 +116,8 @@ class Placeholder:
         if self.closed or not w.winfo_exists():
             return
         self.hook_variable()
-        if not self.text or w.get() or not w.winfo_ismapped():
+        editable = str(w.cget('state')) != 'readonly' and not (isinstance(w, ttk.Widget) and w.instate(['readonly']))
+        if not self.text or w.get() or not w.winfo_ismapped() or (editable and str(w.tk.call('focus')) == str(w)):
             if self._drawn is not None:
                 self.label.place_forget(); self._drawn = None
             return

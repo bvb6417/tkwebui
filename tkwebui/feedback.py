@@ -76,11 +76,14 @@ def notify(master, message, **kwargs): return ToastNotification(master, message,
 
 class TextProgress(ttk.Frame):
     def __init__(self, master, *, variable=None, value=0, maximum=100, mask='{value:.0f}%', text='',
-                 orient='horizontal', mode='determinate', kind='primary', length=240, thickness=28, **kwargs):
+                 orient='horizontal', mode='determinate', kind='primary', length=240, thickness=28, track_inset=None, **kwargs):
         super().__init__(master, **kwargs)
         if maximum <= 0 or orient not in ('horizontal', 'vertical'):
             raise ValueError('进度范围或方向无效')
         self.variable = variable if variable is not None else tk.DoubleVar(self, value=value)
+        if track_inset is not None and track_inset < 0:
+            raise ValueError('track_inset must be nonnegative')
+        self.track_inset = (14 if orient == 'horizontal' else 0) if track_inset is None else track_inset
         self.maximum, self.mask, self.text, self.orient, self.mode, self.kind = maximum, mask, text, orient, mode, kind
         self._timer = None; self._phase = 0.0; self._started = 0.0; self._closed = False
         self.dpi = getattr(self._root(), '_tkwebui_scale', None) or (self.winfo_fpixels('1i') / 96)
@@ -112,12 +115,18 @@ class TextProgress(ttk.Frame):
         color = PALETTE['accent'] if self.kind == 'primary' else SEMANTIC.get(self.kind, PALETTE['accent'])
         val = self.get()
         ratio = max(0.0, min(1.0, val / self.maximum))
-        c.coords(self._track, 0, 0, w, h)
         horizontal = self.orient == 'horizontal'
+        extent = w if horizontal else h
+        inset = min(round(self.track_inset * self.dpi), extent / 2)
+        span = extent - 2 * inset
+        if horizontal:
+            c.coords(self._track, inset, 0, w-inset, h)
+        else:
+            c.coords(self._track, 0, inset, w, h-inset)
         if self.mode == 'indeterminate': a = self._phase * .75; b = a + .25
         else: a = 0.0; b = ratio
-        if horizontal: c.coords(self._fill, w * a, 0, w * b, h)
-        else: c.coords(self._fill, 0, h * (1 - b), w, h * (1 - a))
+        if horizontal: c.coords(self._fill, inset + span*a, 0, inset + span*b, h)
+        else: c.coords(self._fill, 0, inset + span*(1-b), w, inset + span*(1-a))
         c.itemconfigure(self._fill, fill=color, state='normal' if b > a else 'hidden')
         caption = self.text or self.mask.format(value=val, maximum=self.maximum, percent=ratio * 100)
         foreground = '#FFFFFF' if a <= .5 <= b else PALETTE['fg']

@@ -251,7 +251,7 @@ class CalendarPopup(tk.Toplevel):
             self.days.columnconfigure(col, weight=1)
         for r in range(6):
             for col in range(7):
-                button = ttk.Button(self.days, text='', width=3, style='Quiet.TButton', takefocus=False)
+                button = ttk.Button(self.days, text='', width=3, padding=round(5*self.scale), style='Quiet.TButton', takefocus=False)
                 button._date = None
                 button.configure(command=lambda b=button: self.choose(b._date) if b._date is not None else None)
                 button.grid(row=r + 1, column=col, padx=1, pady=2)

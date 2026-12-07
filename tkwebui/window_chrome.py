@@ -146,6 +146,16 @@ class WindowChrome:
                         ('y', ctypes.c_int), ('cx', ctypes.c_int), ('cy', ctypes.c_int), ('flags', w.UINT)]
 
         self.MonitorInfo, self.MinMaxInfo, self.WindowPos = MonitorInfo, MinMaxInfo, WindowPos
+        if isinstance(toolbar, ttk.Frame):
+            # The native hit target overlays the top edge of the client area.
+            # Keep toolbar contents below it, retaining existing caller padding.
+            raw = root.tk.splitlist(toolbar.cget('padding')) or (0,)
+            pad = [toolbar.winfo_pixels(str(value)) for value in raw]
+            left, top, right, bottom = (pad + [pad[0]] * 3)[:4]
+            if len(pad) in (2, 3):
+                bottom = top
+            top = max(top, round(root.winfo_fpixels('1i') / 96 * 6))
+            toolbar.configure(padding=(left, top, right, bottom))
         self.controls = ttk.Frame(toolbar)
         self.controls.pack(side='right', padx=(18, 0))
         self.pinned = False
@@ -223,7 +233,7 @@ class WindowChrome:
         style = self._capability_style(self.original_style | 0x00C00000 | 0x00080000 | 0x00020000)
         self.set_long(self.hwnd, -16, self.c.c_void_p(style))
         self.set_long(self.hwnd, -20, self.c.c_void_p((self.original_exstyle | 0x00040000) & ~0x00000080))
-        margin = 0 if self._native_paint else 1
+        margin = 0
         margins = (self.c.c_int * 4)(margin, margin, margin, margin)
         self.dwm.DwmExtendFrameIntoClientArea(self.hwnd, self.c.byref(margins))
         corner = self.c.c_int(2)
@@ -469,7 +479,7 @@ class WindowChrome:
                                         ('bottom', 6, 'size_ns'), ('bottomleft', 7, 'size_ne_sw'), ('bottomright', 8, 'size_nw_se')]:
             # Only sidebar layouts have a grey left edge. Plain windows must
             # blend all resize targets, including both left corners, into bg.
-            color = PALETTE['sidebar'] if self.sidebar is not None and 'left' in name else PALETTE['bg']
+            color = PALETTE['sidebar'] if self.sidebar is not None and 'left' in name else self.root.cget('background')
             handle = tk.Frame(self.root, bg=color, borderwidth=0, highlightthickness=0, cursor=cursor, takefocus=False)
             handle.bind('<ButtonPress-1>', lambda event, d=direction: self.start_resize(d, event))
             if name in ('top', 'bottom'):
@@ -485,7 +495,7 @@ class WindowChrome:
         zoomed = bool(self.u.IsZoomed(self.hwnd))
         edge = getattr(self, 'resize_margin', 7)
         sidebar_w = self.sidebar.winfo_width() if self.sidebar is not None and self.sidebar.winfo_exists() else 0
-        state = (self.root.winfo_width(), self.root.winfo_height(), zoomed, sidebar_w, self._resize_axes, edge)
+        state = (zoomed, sidebar_w, self._resize_axes, edge)
         if state == self._handle_layout:
             return
         self._handle_layout = state

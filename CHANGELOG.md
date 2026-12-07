@@ -1,5 +1,12 @@
 # 更新记录
 
+## 0.4.2 — 2026-12-06
+
+- Windows x64 的默认安装包附带经过左上角拉伸录屏对照的 Tk 8.6 运行时。在兼容环境先导入 tkwebui，普通 Tkinter 应用即可启用；已有 Tk 解释器继续使用当前内核。
+- apply_theme 为既有和新建的常规多行文本、列表、组合框和 Python 弹出菜单应用主题。空输入框在聚焦时让出插入光标；选中卡片的直接子标签继承底色。
+- WindowChrome 保留标题栏输入控件与顶部缩放区之间的间距，边角与客户区同色。ScrollArea 默认预留滚动条位置，可用 reserve_scrollbar=False 恢复旧布局。
+- 日历翻月时保持格子尺寸，提示框避开指针，水平 TextProgress 与等宽 ProgressSlider 默认对齐。track_inset=0 可恢复通栏进度轨道。
+
 ## 0.4.1 — 2026-12-05
 
 - CardList 仅为可见行及上下缓冲行创建 Canvas 图元。240 行基准的缩放中位耗时由 69.1 ms 降至 30.3 ms。

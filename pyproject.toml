@@ -17,7 +17,9 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Topic :: Software Development :: User Interfaces",
 ]
-dependencies = []
+dependencies = [
+    "tk-native-win>=0.1.0; sys_platform == 'win32' and platform_machine == 'AMD64' and python_version < '3.14'",
+]
 
 [project.optional-dependencies]
 native = [
@@ -42,6 +44,8 @@ packages = ["tkwebui"]
 [tool.hatch.build.targets.sdist]
 include = [
     "/tkwebui", "/tests", "/docs", "/examples",
-    "/gallery.py", "/demo.py", "/LICENSE", "/README.md",
+    "/gallery.py", "/hatch_build.py", "/native/windows", "/demo.py", "/LICENSE", "/README.md",
     "/README.pypi.md", "/CHANGELOG.md", "/pyproject.toml",
 ]
+
+[tool.hatch.build.targets.wheel.hooks.custom]

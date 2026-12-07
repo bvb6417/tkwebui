@@ -11,12 +11,7 @@ Modern Web-style themes and widgets for Python's `tkinter` / `ttk`.
 ## Installation / 安装
 
 ```bash
-# Pure Python (standard library only) / 纯标准库版本
-python -m pip install tkwebui
-
-# Optional: Windows x64 (Python 3.8–3.13) native-paint Tcl/Tk runtime
-# 可选：Windows x64 原生绘制加速运行时，消除缩放/恢复黑闪
-python -m pip install "tkwebui[native]"
+python -m pip install --upgrade tkwebui
 ```
 
 Requires Python 3.8+ with Tkinter available. Developed and tested on Windows 11
@@ -31,7 +26,7 @@ JPEG, WebP and additional image formats.
 ## Quick start / 快速开始
 
 ```python
-import tkwebui as ui        # Import before tkinter to auto-activate tkwebui[native]
+import tkwebui as ui        # Import before tkinter to activate the Windows native runtime
 import tkinter as tk
 from tkinter import ttk
 

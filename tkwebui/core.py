@@ -71,13 +71,15 @@ def reveal_window(root, callback=None):
                 value = api.ctypes.c_int(1 if on else 0)
                 api.dwm.DwmSetWindowAttribute(hwnd, 13, api.ctypes.byref(value), 4)  # DWMWA_CLOAK
             cloak(True)
-    root.deiconify()
-    root.update()
-    if callback is not None:
-        callback()
+    try:
+        root.deiconify()
         root.update()
-    if cloak is not None:
-        cloak(False)
+        if callback is not None:
+            callback()
+            root.update()
+    finally:
+        if cloak is not None:
+            cloak(False)
 
 
 @lru_cache(maxsize=256)
@@ -366,7 +368,9 @@ def apply_theme(root, *, font_family='Microsoft YaHei UI', font_size=10, accent=
                 auto_hide_scrollbars=True):
     root = root._root()
     if getattr(root, '_tkwebui_ready', False):
-        ttk.Style(root).theme_use(THEME)
+        current = ttk.Style(root)
+        if current.theme_use() != THEME:
+            current.theme_use(THEME)
         if auto_hide_scrollbars:
             from .scrolling import install_auto_hide_scrollbars
             install_auto_hide_scrollbars(root)
@@ -492,6 +496,11 @@ def apply_theme(root, *, font_family='Microsoft YaHei UI', font_size=10, accent=
         style.configure(name, padding=px(6), fieldbackground=c['bg'], background=c['bg'],
                         arrowcolor=c['muted'], arrowsize=px(12), borderwidth=1)
         style.map(name, fieldbackground=[('readonly', c['bg'])], bordercolor=[('focus', c['blue'])])
+    style.element_create('Web.Combo.downarrow', 'image', icon(root, 'chevrondown', px(12)),
+                         width=px(26), sticky='')
+    style.layout('TCombobox', [(entry_face, {'sticky':'nsew', 'children':[
+        ('Web.Combo.downarrow', {'side':'right', 'sticky':'ns'}),
+        ('Combobox.padding', {'sticky':'nsew', 'children':[('Combobox.textarea', {'sticky':'nsew'})]})]})])
     for direction, symbol in [('up', 'chevronup'), ('down', 'chevrondown')]:
         style.element_create('Switch.Spinbox.' + direction + 'arrow', 'image', icon(root, symbol, px(9)),
                              ('disabled', icon(root, symbol, px(9), color=c['disabled'])),
@@ -557,6 +566,8 @@ def apply_theme(root, *, font_family='Microsoft YaHei UI', font_size=10, accent=
     configure_extra_styles(root, style)
     from .forms import configure_form_styles
     configure_form_styles(root, style)
+    from .legacy import install_legacy
+    install_legacy(root)
     install_input_focus(root)
     if auto_hide_scrollbars:
         from .scrolling import install_auto_hide_scrollbars
@@ -610,6 +621,16 @@ class Card(ttk.Frame):
         fill = PALETTE['selected'] if selected else PALETTE['bg']
         return _custom_card_style(root, fill, border_color)
 
+    def _sync_label(self, label):
+        old = getattr(label, '_tkwebui_inherited_fill', None)
+        current = str(label.cget('background'))
+        if current and current != old:
+            return
+        fill = PALETTE['selected'] if self._selected else ''
+        if current != fill:
+            label.configure(background=fill)
+        label._tkwebui_inherited_fill = fill
+
     def configure(self, cnf=None, **kwargs):
         if isinstance(cnf, dict):
             kwargs = {**cnf, **kwargs}
@@ -618,7 +639,12 @@ class Card(ttk.Frame):
             self._selected = kwargs['style'].startswith('Selected.')
             if self._border_color is not None:
                 kwargs['style'] = self._resolve_style(self._root(), self._selected, self._border_color)
-        return super().configure(cnf, **kwargs)
+        result = super().configure(cnf, **kwargs)
+        if 'style' in kwargs:
+            for child in self.winfo_children():
+                if isinstance(child, ttk.Label):
+                    self._sync_label(child)
+        return result
     config = configure
 
 
@@ -715,10 +741,15 @@ def _install_scroll_dispatch(root):
 
 class ScrollArea(ttk.Frame):
     """A scrollable native widget container. Coalesces geometry work at idle."""
-    def __init__(self, master, **kwargs):
+    def __init__(self, master, *, reserve_scrollbar=True, **kwargs):
         super().__init__(master, **kwargs)
+        self.gutter = None
+        if reserve_scrollbar:
+            self.gutter = ttk.Frame(self, width=max(10, round(self.winfo_fpixels('1i') * 12 / 96)))
+            self.gutter.pack(side='right', fill='y')
+            self.gutter.pack_propagate(False)
         self.canvas = tk.Canvas(self, background=PALETTE['bg'], highlightthickness=0, borderwidth=0)
-        self.bar = ttk.Scrollbar(self, command=self.canvas.yview)
+        self.bar = ttk.Scrollbar(self.gutter or self, command=self.canvas.yview)
         self.bar._tkwebui_auto_hide = False
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.canvas.pack(side='left', fill='both', expand=True)
@@ -770,7 +801,7 @@ class ScrollArea(ttk.Frame):
         self._preparing = True
         try:
             self.canvas.itemconfigure(self.window, state='normal')
-            self.place(x=width + 8, y=0, width=width, height=height)
+            self.place(x=width + 8, y=0, width=width, height=height, relwidth=0, relheight=0)
             # Gather layout and binding information inside Tcl, in one bridge
             # call per pass. Deliver the same synthetic events through Tk.
             query = "::tkwebui::bound_geometry"
@@ -916,7 +947,10 @@ class Tooltip:
         if not content:
             return
         from .extras import MenuPopup
-        x = self.widget.winfo_rootx(); anchor_y = self.widget.winfo_rooty()
+        wx, wy = self.widget.winfo_rootx(), self.widget.winfo_rooty()
+        mx, my = self.widget.winfo_pointerxy()
+        hovered = wx <= mx < wx+self.widget.winfo_width() and wy <= my < wy+self.widget.winfo_height()
+        x, anchor_y = (mx, my) if hovered else (wx, wy)
         left, top, right, bottom = MenuPopup.work_area(x, anchor_y)
         self.window = tk.Toplevel(self.widget)
         self.host._tkwebui_active_tooltip = self
@@ -927,9 +961,12 @@ class Tooltip:
                   wraplength=max(1, right - left - 36)).pack()
         self.window.update_idletasks()
         width = self.window.winfo_reqwidth(); height = self.window.winfo_reqheight()
-        y = anchor_y + self.widget.winfo_height() + 6
-        if y + height > bottom - 8:
-            y = anchor_y - height - 6
+        gap = max(10, round(self.widget.winfo_fpixels('1i') / 8))
+        y = anchor_y - height - gap
+        if y < top + 8:
+            y = anchor_y + 2 * gap
+        if hovered:
+            x += gap
         x = max(left + 8, min(x, right - width - 8)); y = max(top + 8, min(y, bottom - height - 8))
         self.window.geometry(f'+{int(x)}+{int(y)}')
         if sys.platform == 'win32':

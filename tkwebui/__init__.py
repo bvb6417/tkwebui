@@ -1,7 +1,7 @@
 """TkWebUI: modern Web-style theme and widgets for standard tkinter/ttk.
 
-Standard library only. For optional native Win32 painting (``pip install
-"tkwebui[native]"``), import ``tkwebui`` before ``tkinter``:
+Import ``tkwebui`` before ``tkinter`` to activate the bundled runtime on
+supported Windows x64 installations:
 
     import tkwebui as ui
     import tkinter as tk
@@ -18,7 +18,7 @@ from __future__ import annotations
 import os as _os
 import sys as _sys
 
-__version__ = '0.4.1'
+__version__ = '0.4.2'
 
 _native_module = None
 _native_status = 'not_installed'
@@ -55,6 +55,17 @@ def activate_native(runtime_path=None, *, strict=False):
         if strict:
             raise RuntimeError('tk-native-win is not installed; install with: pip install "tkwebui[native]"')
         return None
+    if runtime_path is None and module.is_active():
+        runtime_path = module.info()['runtime_dir']
+    if runtime_path is None and not _os.environ.get('TK_NATIVE_WIN_DIR'):
+        from pathlib import Path
+        bundled = Path(__file__).resolve().parent / '_runtime'
+        if not bundled.is_dir():
+            checkout = Path(__file__).resolve().parents[1]
+            if (checkout / 'hatch_build.py').is_file():
+                bundled = checkout / 'native' / 'windows' / 'runtime'
+        if (bundled / 'bin' / 'tk86t.dll').is_file():
+            runtime_path = bundled
     result = module.activate(runtime_path, strict=strict)
     _native_status = module.last_status()
     return result

@@ -42,14 +42,10 @@
 ### 1. 通过 pip 安装
 
 ```bash
-# 纯 Python 标准库版（默认）
-python -m pip install tkwebui
-
-# 可选：Windows x64（Python 3.8–3.13）原生绘制加速运行时，消除缩放/恢复黑闪
-python -m pip install "tkwebui[native]"
+python -m pip install --upgrade tkwebui
 ```
 
-安装 `tkwebui[native]` 后，只需把 `import tkwebui` 写在 `import tkinter` 之前即可自动启用隔离的原生绘制运行时；如果先导入了 `tkinter`、或在非 Windows x64 / Tcl 9.0 环境下，会自动静默回退到系统自带 Tk，不报错。可通过 `TKWEBUI_NO_NATIVE=1` 手动关闭原生运行时，通过 `ui.native_info()` 查看当前加载状态。
+Windows x64（Python 3.8–3.13、Tk 8.6）默认安装已验证的原生绘制内核，只需把 `import tkwebui` 写在 `import tkinter` 之前即可自动启用隔离的原生绘制运行时；如果先导入了 `tkinter`、或在非 Windows x64 / Tcl 9.0 环境下，会自动静默回退到系统自带 Tk，不报错。可通过 `TKWEBUI_NO_NATIVE=1` 手动关闭原生运行时，通过 `ui.native_info()` 查看当前加载状态。
 
 ### 2. 最小示例与演示
 
@@ -64,7 +60,7 @@ python -m pip install "tkwebui[native]"
 2. 最小接入代码：
 
    ```python
-   import tkwebui as ui        # 放在 import tkinter 之前以自动启用可选原生运行时
+   import tkwebui as ui        # 放在 import tkinter 之前以自动启用 Windows 原生运行时
    import tkinter as tk
    from tkinter import ttk
 
