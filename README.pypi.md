@@ -5,8 +5,7 @@ Modern Web-style themes and widgets for Python's `tkinter` / `ttk`.
 
 ## 控件 Gallery
 
-从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包运行 `python gallery.py`，即可浏览 38 个无动画控件页面。`python gallery.py --page cardlist` 直接打开 240 行卡片列表。窗口与系统分组的“性能对照”页列出了基准条件及结果。
-
+从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包运行 `python gallery.py`，即可浏览 38 个无动画控件页面。`python gallery.py --page cardlist` 直接打开 240 行卡片列表；`python gallery.py --page dpi` 可查看缩放与切页基准数据。
 
 ## Installation / 安装
 
@@ -15,9 +14,12 @@ python -m pip install --upgrade tkwebui
 ```
 
 Requires Python 3.8+ with Tkinter available. Developed and tested on Windows 11
-with Python 3.11. Other platforms use pure-Python fallbacks and have not been
-fully tested. On Linux, install your distribution's Tkinter package (often
-`python3-tk`) if needed; Tkinter is not installed by pip.
+with Python 3.11. On Windows x64 (Python 3.8–3.13, Tk 8.6), the platform wheel
+includes the verified patched Tcl/Tk 8.6 runtime (`tkwebui/_runtime`) and
+activates automatically when `tkwebui` is imported before `tkinter` (set
+`TKWEBUI_NO_NATIVE=1` to disable). Other platforms and Python 3.14+ (Tcl 9.0)
+fall back silently to system Tk. On Linux, install your distribution's Tkinter
+package (often `python3-tk`) if needed.
 
 Core widgets use only the Python standard library. No external theme images
 or browser engine are required. `ImageViewer` can optionally use Pillow for
@@ -34,7 +36,7 @@ ui.enable_dpi_awareness()
 root = tk.Tk()
 root.withdraw()
 root.title("TkWebUI example")
-ui.apply_theme(root)        # Standard ttk.Scrollbar auto-hides when content fits
+ui.apply_theme(root)        # Themes ttk + classic Text/Listbox/Combobox/Menu; auto-hides ttk.Scrollbar
 ttk.Entry(root).pack(padx=24, pady=12)
 ttk.Button(root, text="Save", style="Primary.TButton").pack(padx=24, pady=12)
 ui.reveal_window(root)      # DWM-cloaked reveal on Windows to avoid startup flash
@@ -46,19 +48,29 @@ before creating widgets. To disable automatic hiding on standard `ttk.Scrollbar`
 widgets, pass `apply_theme(root, auto_hide_scrollbars=False)` or call
 `ui.detach_auto_hide(bar)` on individual scrollbars.
 
-## What's new in 0.4.0
+## Highlights in 0.4.x
 
-- **Performance**: faster `apply_theme` startup, native 9-slice `Card` frames (no extra child `Canvas` HWND), lazy `<<ThemeChanged>>` delivery, retained Canvas item pools in `Spreadsheet`, incremental `CardList` updates, persistent day cells in `CalendarPopup`, and raw PPM rendering for opaque `DonutChart`, `Meter`, `ColorPicker`, and `ImageViewer` surfaces.
-- **On-demand scrollbars & defaults**: standard `ttk.Scrollbar` (`grid` and `pack`) auto-hides until content overflows; `AutoScrollbar` preserves `pack` sibling order; `RoundedText` creates a horizontal bar only when `wrap="none"`; `DataTable` aligns its scrollbar below the heading; dotted focus rings disabled across controls; `reveal_window(root)` added.
-- **Optional native Win32 runtime (`tkwebui[native]`)**: automatically activates `tk-native-win` when `tkwebui` is imported before `tkinter` on Windows x64 Python 3.8–3.13, with silent fallback elsewhere; `WindowChrome` adds lightweight theme-background `WM_ERASEBKGND` mitigation on stock Tk and auto-cooperates with `::tk::native::stats` when active.
+- **Verified Windows x64 native Tk 8.6 runtime**: bundled in the Windows x64 wheel (`tkwebui/_runtime`) and activated automatically when imported before `tkinter`, reducing resize flicker and working directly with `WindowChrome`.
+- **App-wide classic control adaptation (0.4.2)**: `apply_theme(root)` automatically wraps existing and new `tk.Text` / `tk.Listbox`, attaches themed dropdowns to standard `ttk.Combobox`, and themes `tk.Menu` popups.
+- **Performance overhaul**: native 9-slice `Card` frames, viewport-virtualized `CardList` (240-row resize median cut from `69.1 ms` to `30.3 ms`), retained Canvas pools in `Spreadsheet`, Tcl-side `ScrollArea` layout dispatch, and raw PPM rendering for charts/meters.
+- **On-demand scrollbars & layout polish**: automatic hiding on standard `ttk.Scrollbar`, `ScrollArea(..., reserve_scrollbar=True)` by default, `reveal_window(root)` to eliminate Windows startup flash, and aligned `TextProgress` / `ProgressSlider`.
+
+## Packaging with PyInstaller (avoiding duplicate `tk86t.dll`)
+
+By default, PyInstaller bundles both Python's stock `tcl86t.dll` / `tk86t.dll`
+and a second copy from `tk_native_win`'s hook. To ship **only one** patched
+Tcl/Tk runtime (keeping `--onefile` / `--onedir` size almost identical to stock
+Tk), exclude `tk_native_win` and replace `tcl86t.dll`, `tk86t.dll`, `_tcl_data`,
+and `_tk_data` in place inside your `.spec` file. See the full tested `.spec`
+template and verification steps in the [GitHub README](https://github.com/bvb6417/tkwebui#打包说明pyinstaller-与单份原生-tk-瘦身).
 
 ## Demo and documentation
 
 Download the [GitHub source](https://github.com/bvb6417/tkwebui) or source
-distribution, then run `python demo.py` to open the 12-page widget gallery.
-The wheel installs the library; the demo stays in the source distribution.
+distribution, then run `python gallery.py` (38-page control gallery) or
+`python demo.py` (12-page compact showcase).
 
-- [Full documentation](https://github.com/bvb6417/tkwebui#readme)
+- [Full documentation & screenshots](https://github.com/bvb6417/tkwebui#readme)
 - [Examples](https://github.com/bvb6417/tkwebui/tree/main/examples)
 - [Changelog](https://github.com/bvb6417/tkwebui/blob/main/CHANGELOG.md)
 - [Issue tracker](https://github.com/bvb6417/tkwebui/issues)
