@@ -15,7 +15,7 @@ class RuntimeWheelHook(BuildHookInterface):
             return
         runtime = Path(self.root) / 'native' / 'windows' / 'runtime'
         dll = runtime / 'bin' / 'tk86t.dll'
-        if hashlib.sha256(dll.read_bytes()).hexdigest() != '265e96934f141397e102c336c3a40bab8c563451b167a1fe3cd763904281cff3':
+        if hashlib.sha256(dll.read_bytes()).hexdigest() != 'f21fa278521a7f0e9aa68603ce4920191169ee1b99f583396b40b255f0d1bbd1':
             raise ValueError('Unexpected Windows Tk runtime')
         build_data['tag'] = 'py3-none-win_amd64'
         build_data['pure_python'] = False

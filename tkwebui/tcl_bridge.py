@@ -103,9 +103,10 @@ def additive_styles(root):
         root._tkwebui_additive_depth = max(0, getattr(root, '_tkwebui_additive_depth', 1) - 1)
 
 
-def on_map(root, callback):
+def on_map(root, callback, *, once=False):
     """Call ``callback(widget)`` whenever any widget is mapped.
 
+    With once=True only the first mapping of each widget runs the hook.
     All hooks share a single Tcl binding passing only the window path ``%W``,
     avoiding constructing a full 19-field tkinter Event object per hook per map.
     """
@@ -119,15 +120,36 @@ def on_map(root, callback):
                 widget = root.nametowidget(path)
             except KeyError:  # Tcl-internal widget (e.g. combobox popdown)
                 return
-            for hook in tuple(hooks):
+            attached = getattr(widget, '_tkwebui_attached', 0)
+            widget._tkwebui_attached = len(hooks)
+            for index, (hook, first_only) in enumerate(tuple(hooks)):
+                if first_only and index < attached:
+                    continue
                 try:
                     hook(widget)
                 except Exception:
                     root.report_callback_exception(*sys.exc_info())
 
-        root.tk.call('bind', 'all', '<Map>', '+' + root.register(mapped) + ' %W')
-    if callback not in hooks:
-        hooks.append(callback)
+        # Avoid a Python round trip on every remap of a cached page. Destroy
+        # invalidates paths, including explicitly named and recreated children.
+        root.tk.eval("""
+            namespace eval ::tkwebui {variable seen; array set seen {}; variable every 0}
+            proc ::tkwebui::mapped {callback w} {
+                variable seen
+                variable every
+                if {$every || ![info exists seen($w)]} {
+                    set seen($w) 1
+                    $callback $w
+                }
+            }
+            bind all <Destroy> {+unset -nocomplain ::tkwebui::seen(%W)}
+        """)
+        root.tk.call('bind', 'all', '<Map>', '+::tkwebui::mapped ' + root.register(mapped) + ' %W')
+    if (callback, once) not in hooks:
+        hooks.append((callback, once))
+        if not once:
+            root.tk.call('set', '::tkwebui::every', 1)
+        root.tk.call('array', 'unset', '::tkwebui::seen')
 
 
 def unbind(widget, sequence, funcid):

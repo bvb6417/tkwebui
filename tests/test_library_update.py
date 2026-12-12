@@ -91,7 +91,7 @@ class LibraryUpdateTests(unittest.TestCase):
         ui.activate_native(strict=True)
         dll = Path(ui.native_info()['paths']['tk86t.dll'])
         self.assertEqual(hashlib.sha256(dll.read_bytes()).hexdigest(),
-                         '265e96934f141397e102c336c3a40bab8c563451b167a1fe3cd763904281cff3')
+                         'f21fa278521a7f0e9aa68603ce4920191169ee1b99f583396b40b255f0d1bbd1')
 
 
 if __name__ == '__main__':

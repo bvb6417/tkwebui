@@ -61,6 +61,7 @@ class _Chart(ttk.Frame):
         self._draw_job = None; self._hover_job = None; self._pointer = None; self._hover = None
         self._highlighted = None; self._drag_start = None; self._previous_grab = None
         self._aa_photo = None; self._marker_images = {}
+        self._drawn_size = None
         self.font = tkfont.Font(self, font='TkDefaultFont'); self.font.configure(size=max(8, int(self.font.cget('size')) - 1))
         self.toolbar = ttk.Frame(self); self.toolbar.pack(fill='x', pady=(0, self.px(4)))
         self.legend = ttk.Frame(self.toolbar); self.legend.pack(side='left', fill='x', expand=True)
@@ -71,7 +72,7 @@ class _Chart(ttk.Frame):
         self.canvas.pack(fill='both', expand=True)
         self._tip_box = self.canvas.create_rectangle(0, 0, 0, 0, fill=PALETTE['bg'], outline='#CCD1DC', state='hidden')
         self._tip_text = self.canvas.create_text(0, 0, text='', font=self.font, anchor='nw', fill=PALETTE['fg'], state='hidden')
-        self.canvas.bind('<Configure>', lambda e: self.schedule())
+        self.canvas.bind('<Configure>', self._resized)
         self.canvas.bind('<Motion>', self._motion)
         self.canvas.bind('<Leave>', lambda e: self._clear_hover())
         self.canvas.bind('<ButtonPress-1>', self._press)
@@ -111,9 +112,14 @@ class _Chart(ttk.Frame):
         self.schedule(); self.event_generate('<<ChartSeriesChanged>>', when='tail')
         return 'break'
 
+    def _resized(self, event):
+        if (event.width, event.height) != self._drawn_size:
+            self.schedule()
+
     def schedule(self):
         if not self._closed and self._draw_job is None:
-            self._draw_job = self.after(16, self._redraw)
+            self._draw_job = (self.after_idle(self._redraw) if self._drawn_size is None
+                              else self.after(16, self._redraw))
 
     def redraw(self):
         if self._draw_job is not None: self.after_cancel(self._draw_job); self._draw_job = None
@@ -122,6 +128,10 @@ class _Chart(ttk.Frame):
     def _redraw(self):
         self._draw_job = None
         if self._closed: return
+        size = (self.canvas.winfo_width(), self.canvas.winfo_height())
+        if min(size) < 2:
+            return
+        self._drawn_size = size
         self._clear_hover(); self.canvas.delete('plot')
         self._draw()
 
@@ -280,7 +290,8 @@ class _CartesianChart(_Chart):
         self._plot = (left, top, right, bottom)
         for y in yticks:
             sy = self._xy(xmin, y)[1]
-            self.canvas.create_line(left, sy, right, sy, fill=PALETTE['border'], dash=(2, 4), tags='plot')
+            if self.kind == 'bar':
+                self.canvas.create_line(left, sy, right, sy, fill=PALETTE['border'], dash=(2, 4), tags='plot')
             self.canvas.create_text(left - self.px(8), sy, text=self.y_formatter(y), anchor='e', font=self.font, fill=PALETTE['muted'], tags='plot')
         if self.labels:
             first = max(0, math.ceil(xmin)); last = min(len(self.labels) - 1, math.floor(xmax))
@@ -293,8 +304,9 @@ class _CartesianChart(_Chart):
             label = self.labels[int(x)] if self.labels and int(x) == x and 0 <= int(x) < len(self.labels) else str(self.x_formatter(x))
             while self.font.measure(label) > self.px(85) and len(label) > 3: label = label[:-2] + '…'
             self.canvas.create_text(sx, bottom + self.px(16), text=label, font=self.font, fill=PALETTE['muted'], tags='plot')
-        self.canvas.create_line(left, bottom, right, bottom, fill=PALETTE['border'], tags='plot')
-        if ymin < 0 < ymax:
+        if self.kind == 'bar':
+            self.canvas.create_line(left, bottom, right, bottom, fill=PALETTE['border'], tags='plot')
+        if self.kind == 'bar' and ymin < 0 < ymax:
             sy = self._xy(xmin, 0)[1]; self.canvas.create_line(left, sy, right, sy, fill='#BFC7D3', tags='plot')
         visible = [item for item in self.series if item['name'] not in self.hidden]
         if self.kind == 'bar':
@@ -305,10 +317,19 @@ class _CartesianChart(_Chart):
             sx2 = min(self.canvas.winfo_width(), int(math.ceil(right + pad)))
             sy2 = min(self.canvas.winfo_height(), int(math.ceil(bottom + pad)))
             self._ox, self._oy = ox, oy
-            with SmoothImage(self, max(1, sx2 - ox), max(1, sy2 - oy)) as surface:
+            # Composite the grid and data once. An opaque PPM avoids PNG
+            # encode/decode and the alpha scan on every pan/resize.
+            with SmoothImage(self, sx2 - ox, sy2 - oy, background=self.canvas.cget('background')) as surface:
                 self._smooth = surface
+                for tick in yticks:
+                    y = round(self._xy(xmin, tick)[1] - oy)
+                    surface.rectangle((left-ox, y, right-ox, y+1), PALETTE['hover'])
+                surface.rectangle((left-ox, bottom-oy, right-ox, bottom-oy+1), PALETTE['border'])
+                if ymin < 0 < ymax:
+                    y = round(self._xy(xmin, 0)[1] - oy)
+                    surface.rectangle((left-ox, y, right-ox, y+1), '#BFC7D3')
                 for series in visible: self._draw_points(series)
-                self._aa_photo = surface.photo()
+                self._aa_photo = surface.photo(target=self._aa_photo)
             self._smooth = None
             self.canvas.create_image(ox, oy, image=self._aa_photo, anchor='nw', tags='plot')
 

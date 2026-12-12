@@ -16,9 +16,14 @@
 
 ## 控件 Gallery 与演示
 
-仓库提供两套交互式演示程序（可从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包直接运行）：
+`0.5.0` 支持变高记录、流式输出和增量表格更新。旧项目使用原有的 `DataTable.insert_row`、`Spreadsheet.set_cell` 和 `CardList.set_rows` 即可获得增量更新。详见 [实时更新与变高行](docs/live-updates.md) 及 [复杂页面与等高表单](docs/steady-pages.md)。
 
-- **38 页控件 Gallery**（推荐，每页附可展开的示例代码与实时选项）：
+- 双击 [examples/live_updates.py](examples/live_updates.py) 可查看十万条变高记录、展开行、首尾跳转和日志追加。
+- 双击 [main.py](main.py) 可直接打开一万行可编辑表单。
+
+仓库还提供两套交互式演示程序（可从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包直接运行）：
+
+- **39 页控件 Gallery**（推荐，每页附可展开的示例代码与实时选项）：
 
   ```bash
   python gallery.py
@@ -34,9 +39,9 @@
   python demo.py --page 7                # 直接打开第 7 页（可编辑表格）
   ```
 
-### 性能对照（v0.4.1+）
+### 历史性能对照（v0.4.1）
 
-0.4.x 对主题构建与高频控件做了系统优化：`Card` 改用原生 C 绘制的 9-slice 边框（移除独立子 `Canvas` 窗口句柄）、`CardList` 仅渲染可见行及上下缓冲行、`Spreadsheet` 复用常驻图元池并按差分更新选区、`ScrollArea` 将子控件尺寸采集下沉至 Tcl。
+0.4.1 的主要改动包括`Card` 改用原生 C 绘制的 9-slice 边框（移除独立子 `Canvas` 窗口句柄）、`CardList` 仅渲染可见行及上下缓冲行、`Spreadsheet` 复用常驻图元池并按差分更新选区、`ScrollArea` 将子控件尺寸采集下沉至 Tcl。
 
 本机基准（Windows、144 DPI、`1720×990` 与 `1840×990` 交替拉伸，预热 2 次后测 20 次中位数并取 3 个新进程中位数；`CardList` 为 240 行，原始数据见 [docs/gallery-benchmark.json](docs/gallery-benchmark.json)）：
 
@@ -138,12 +143,12 @@ root.mainloop()
 | --- | --- |
 | 原生 ttk / 自动适配控件 | Button、Entry、Spinbox、Checkbutton、Radiobutton、LabelFrame、Notebook、Panedwindow、Treeview、Progressbar、Scale、Scrollbar（默认按需显隐）、Separator、Sizegrip；`tk.Text` / `tk.Listbox` / `ttk.Combobox` 下拉浮层 / `tk.Menu` 弹出菜单（0.4.2 自动适配） |
 | 按钮与选择 | 主按钮 / 轻量按钮 / 语义色按钮（实心、描边、链接）、ToggleButton、ToolButton、圆形开关、SquareSwitch、SegmentedControl、Dropdown |
-| 输入 | RoundedText、ThemedCombobox、DateEntry（带三级日历）、ValidatedEntry（表单校验）、PlaceholderEntry / set_placeholder（输入提示灰字）、ValueSlider、ProgressSlider |
+| 输入 | RoundedText、TextStream、ThemedCombobox、DateEntry（带三级日历）、ValidatedEntry（表单校验）、PlaceholderEntry / set_placeholder（输入提示灰字）、ValueSlider、ProgressSlider |
 | 菜单与弹窗 | ThemedMenu（图标、快捷键文字、勾选/单选、级联子菜单、键盘操作）、MenuButton、OptionMenu、Modal、Dialogs、ChoicePopup、Tooltip、notify 轻提示 |
 | 表格与列表 | SortableTreeview（表头点击排序、自然排序）、**Spreadsheet（Excel 式单元格表格）**、DataTable（搜索、筛选、分页、列管理、CSV 导出）、RoundedListbox |
 | 图表 | LineChart、ColumnChart、ScatterChart、DonutChart、PieChart（悬停提示、图例开关、点击回调、滚轮缩放与拖动平移）、BarChart |
 | 状态与反馈 | Meter（圆环 / 半圆仪表）、TextProgress（带文字进度条）、Badge |
-| 布局与外观 | Card、SectionCard、Sidebar、Accordion、SettingRow、CardList（视口虚拟化）、ScrollArea、ImageViewer、ColorPicker / ColorDialog、FontPicker / FontDialog、WindowChrome（一体化窗口操作栏）、reveal_window |
+| 布局与外观 | Card、SectionCard、Sidebar、Accordion、SettingRow、CardList（视口虚拟化）、VirtualRows（等高与变高行）、ScrollArea、ImageViewer、ColorPicker / ColorDialog、FontPicker / FontDialog、WindowChrome（一体化窗口操作栏）、reveal_window |
 
 ### Excel 式单元格表格
 
@@ -181,7 +186,7 @@ root = tk.Tk()
 ui.apply_theme(root)        # 既有和新建的 ttk 控件及常见经典控件自动适配
 ```
 
-0.4.2 中 `apply_theme(root)` 会自动为既有和新建的 `tk.Text`、`tk.Listbox` 套上圆角焦点外壳，为普通 `ttk.Combobox` 接管统一的下拉浮层，并让 `tk.Menu.tk_popup()` / `post()` 使用主题弹出菜单。
+自 0.4.2 起，`apply_theme(root)` 会自动为既有和新建的 `tk.Text`、`tk.Listbox` 套上圆角焦点外壳，为普通 `ttk.Combobox` 接管统一的下拉浮层，并让 `tk.Menu.tk_popup()` / `post()` 使用主题弹出菜单。
 
 传统 `tk.Button`、`tk.Entry`、`tk.Label`、`tk.Frame`、`tk.Checkbutton`、`tk.Radiobutton` 不会被自动替换，需要手动改为对应的 `ttk` 控件；如需内置按需滚动条或图标菜单等扩展能力，推荐使用 `RoundedText`、`RoundedListbox`、`ThemedCombobox`、`ThemedMenu`。详见 [docs/migration.md](docs/migration.md)。
 

@@ -107,6 +107,7 @@ class Spreadsheet(ttk.Frame):
         self._top_map = {}        # col -> slot index in _top_pool
         self._last_viewport = None
         self._drawn_selection = set()
+        self._dirty_cells = set()
         self._drawn_active = None
         self._grid_dirty = True
         self.font = tkfont.Font(self, family='Microsoft YaHei UI', size=10)
@@ -184,9 +185,12 @@ class Spreadsheet(ttk.Frame):
             raise ValueError(f'表格最多支持 {self.max_cells:,} 个单元格')
 
     def _ensure_size(self, rows, columns):
+        if rows <= self.row_count and columns <= self.column_count:
+            return
         rows = max(rows, self.row_count); columns = max(columns, self.column_count); self._check_size(rows, columns)
-        for row in self.data:
-            row.extend([''] * (columns - len(row)))
+        if columns > self.column_count:
+            for row in self.data:
+                row.extend([''] * (columns - len(row)))
         self.data.extend([[''] * columns for _ in range(rows - self.row_count)])
         self._grid_dirty = True
         self._regions()
@@ -208,15 +212,20 @@ class Spreadsheet(ttk.Frame):
         self.vbar.set(first, last); self.left.yview_moveto(first); self.schedule()
 
     def xview(self, *args):
-        if args: self.finish_edit()
+        if args:
+            self.finish_edit()
+            self.schedule()
         return self.canvas.xview(*args)
 
     def yview(self, *args):
-        if args: self.finish_edit()
+        if args:
+            self.finish_edit()
+            self.schedule()
         return self.canvas.yview(*args)
 
     def _wheel(self, event, horizontal=False):
         self.finish_edit()
+        self.schedule()
         if horizontal: self.canvas.xview_scroll(-int(event.delta / 120) * 2, 'units')
         else: self.canvas.yview_scroll(-int(event.delta / 120) * 2, 'units')
         return 'break'
@@ -258,8 +267,18 @@ class Spreadsheet(ttk.Frame):
         viewport = (first_row, last_row, first_col, last_col)
 
         if not self._grid_dirty and viewport == self._last_viewport:
-            # Fast path: only update cells whose selection changed + active border/headers.
-            changed = self._drawn_selection.symmetric_difference(self.selection)
+            # Limit both the selection diff and pending text edits to live cells.
+            for cell in self._dirty_cells:
+                slot = self._cell_map.get(cell)
+                if slot is not None:
+                    r, col = cell
+                    rect_id, text_id, state = self._cell_pool[slot]
+                    text = self._fit_text(self.data[r][col])
+                    if text != state[3]:
+                        self.canvas.itemconfigure(text_id, text=text)
+                        self._cell_pool[slot] = (rect_id, text_id, (*state[:3], text))
+            visible_selection = self.selection.intersection(self._cell_map.keys())
+            changed = self._drawn_selection.symmetric_difference(visible_selection)
             for cell in changed:
                 slot = self._cell_map.get(cell)
                 if slot is not None:
@@ -401,7 +420,9 @@ class Spreadsheet(ttk.Frame):
                     self.canvas.itemconfigure(text_id, state='hidden')
                     self._cell_pool[idx] = (rect_id, text_id, None)
 
-        self._drawn_selection = set(self.selection)
+            visible_selection = self.selection.intersection(self._cell_map.keys())
+        self._drawn_selection = visible_selection
+        self._dirty_cells.clear()
         self._drawn_active = self.active
         r, col = self.active; x = col * self.cw; y = r * self.rh
         self.canvas.coords(self._active_rect, x + 1, y + 1, x + self.cw - 1, y + self.rh - 1)
@@ -444,6 +465,7 @@ class Spreadsheet(ttk.Frame):
     def see(self, row, column):
         x = column * self.cw; y = row * self.rh; x0 = self.canvas.canvasx(0); y0 = self.canvas.canvasy(0)
         width = self.canvas.winfo_width(); height = self.canvas.winfo_height()
+        self.schedule()
         if x < x0: self.canvas.xview_moveto(x / (self.column_count * self.cw))
         elif x + self.cw > x0 + width: self.canvas.xview_moveto((x + self.cw - width) / (self.column_count * self.cw))
         if y < y0: self.canvas.yview_moveto(y / (self.row_count * self.rh))
@@ -534,7 +556,8 @@ class Spreadsheet(ttk.Frame):
             if previous != value:
                 changes.append((row, column, previous, value)); self.data[row][column] = value
         if changes:
-            self._grid_dirty = True
+            self._dirty_cells.update((row, col) for row, col, _, _ in changes
+                                     if (row, col) in self._cell_map)
             if record: self._undo.append(changes); self._undo = self._undo[-100:]; self._redo.clear()
             self.schedule(); self.event_generate('<<SheetChanged>>', when='tail')
         return changes

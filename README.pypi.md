@@ -5,7 +5,7 @@ Modern Web-style themes and widgets for Python's `tkinter` / `ttk`.
 
 ## 控件 Gallery
 
-从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包运行 `python gallery.py`，即可浏览 38 个无动画控件页面。`python gallery.py --page cardlist` 直接打开 240 行卡片列表；`python gallery.py --page dpi` 可查看缩放与切页基准数据。
+从 [GitHub 源码](https://github.com/bvb6417/tkwebui) 或 PyPI 源码包运行 `python gallery.py`，即可浏览 39 个无动画控件页面。`python gallery.py --page cardlist` 直接打开 240 行卡片列表；`python gallery.py --page dpi` 可查看缩放与切页基准数据。
 
 ## Installation / 安装
 
@@ -48,12 +48,16 @@ before creating widgets. To disable automatic hiding on standard `ttk.Scrollbar`
 widgets, pass `apply_theme(root, auto_hide_scrollbars=False)` or call
 `ui.detach_auto_hide(bar)` on individual scrollbars.
 
-## Highlights in 0.4.x
+## New in 0.5.0
 
-- **Verified Windows x64 native Tk 8.6 runtime**: bundled in the Windows x64 wheel (`tkwebui/_runtime`) and activated automatically when imported before `tkinter`, reducing resize flicker and working directly with `WindowChrome`.
-- **App-wide classic control adaptation (0.4.2)**: `apply_theme(root)` automatically wraps existing and new `tk.Text` / `tk.Listbox`, attaches themed dropdowns to standard `ttk.Combobox`, and themes `tk.Menu` popups.
-- **Performance overhaul**: native 9-slice `Card` frames, viewport-virtualized `CardList` (240-row resize median cut from `69.1 ms` to `30.3 ms`), retained Canvas pools in `Spreadsheet`, Tcl-side `ScrollArea` layout dispatch, and raw PPM rendering for charts/meters.
-- **On-demand scrollbars & layout polish**: automatic hiding on standard `ttk.Scrollbar`, `ScrollArea(..., reserve_scrollbar=True)` by default, `reveal_window(root)` to eliminate Windows startup flash, and aligned `TextProgress` / `ProgressSlider`.
+- `VirtualRows` reuses real widgets for fixed or variable-height lists. Try the [100,000-row example](https://github.com/bvb6417/tkwebui/blob/v0.5.0/examples/live_updates.py).
+- `TextStream` and `RoundedText.stream` coalesce plain-text updates and preserve the reader's position.
+- `ScrollArea.show()` prepares the next page before switching. `preserve_view()` keeps an anchor in place during layout edits.
+- `DataTable.extend_rows()` supports batch inserts. Incremental updates reduce work in `DataTable`, `Spreadsheet` and `CardList`.
+- The Windows x64 runtime reduces duplicate painting and improves restoration of Text widgets with embedded controls and images.
+- Classic input fields, buttons and selection controls inherit theme defaults. Pass `classic_defaults=False` on the first `apply_theme()` call to keep their legacy defaults.
+
+[实时更新与变高行](https://github.com/bvb6417/tkwebui/blob/v0.5.0/docs/live-updates.md) · [页面切换与长表单](https://github.com/bvb6417/tkwebui/blob/v0.5.0/docs/steady-pages.md)
 
 ## Packaging with PyInstaller (avoiding duplicate `tk86t.dll`)
 
@@ -67,7 +71,7 @@ template and verification steps in the [GitHub README](https://github.com/bvb641
 ## Demo and documentation
 
 Download the [GitHub source](https://github.com/bvb6417/tkwebui) or source
-distribution, then run `python gallery.py` (38-page control gallery) or
+distribution, then run `python gallery.py` (39-page control gallery) or
 `python demo.py` (12-page compact showcase).
 
 - [Full documentation & screenshots](https://github.com/bvb6417/tkwebui#readme)

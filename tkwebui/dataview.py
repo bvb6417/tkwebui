@@ -8,6 +8,7 @@ from .extras import MenuButton
 from .table import _sort_key
 from .scrolling import AutoScrollbar
 from .widgets import _measure_tree_header_height
+from .placeholder import set_placeholder
 
 
 class DataTable(ttk.Frame):
@@ -29,8 +30,8 @@ class DataTable(ttk.Frame):
         self.query = tk.StringVar(self); self.column_choice = tk.StringVar(self, value=self.columns[0]['text']); self.filter_text = tk.StringVar(self)
         self.page_info = tk.StringVar(self); self.status = tk.StringVar(self)
         tools = ttk.Frame(self); tools.pack(fill='x', pady=(0, 8))
-        ttk.Label(tools, text='搜索').pack(side='left', padx=(0, 6))
         self.search_entry = ttk.Entry(tools, textvariable=self.query, width=22); self.search_entry.pack(side='left', fill='x', expand=True)
+        set_placeholder(self.search_entry, '搜索全部列')
         self.search_entry.bind('<Return>', lambda e: self.refresh(reset_page=True))
         ttk.Button(tools, text='清除筛选', command=self.clear_filters).pack(side='left', padx=6)
         columns_button = MenuButton(tools, text='列'); columns_button.pack(side='right')
@@ -42,18 +43,23 @@ class DataTable(ttk.Frame):
         self.column_menu.add_separator(); self.column_menu.add_command(label='恢复列布局', command=self.reset_layout)
         filters = ttk.Frame(self); filters.pack(fill='x', pady=(0, 8))
         ThemedCombobox(filters, textvariable=self.column_choice, values=[column['text'] for column in self.columns], state='readonly', width=12).pack(side='left')
-        ttk.Entry(filters, textvariable=self.filter_text, width=18).pack(side='left', padx=6, fill='x', expand=True)
+        self.filter_entry = ttk.Entry(filters, textvariable=self.filter_text, width=18)
+        self.filter_entry.pack(side='left', padx=6, fill='x', expand=True)
+        set_placeholder(self.filter_entry, '输入完整筛选值')
+        self.filter_entry.bind('<Return>', lambda e: self._apply_filter())
         ttk.Button(filters, text='按列精确筛选', command=self._apply_filter).pack(side='left')
         area = ttk.Frame(self); area.pack(fill='both', expand=True); area.rowconfigure(0, weight=1); area.columnconfigure(0, weight=1)
         self.tree = ttk.Treeview(area, columns=self.keys, show='headings', selectmode='extended', height=height)
         self.tree.grid(row=0, column=0, sticky='nsew')
         for column in self.columns:
-            key = column['key']; self.tree.heading(key, text=column['text'], command=lambda k=key: self.sort_by(k))
+            key = column['key']; self.tree.heading(key, text=column['text'], anchor='w', command=lambda k=key: self.sort_by(k))
             self.tree.column(key, width=round(column['width'] * self.dpi), minwidth=60, stretch=key == self.keys[-1])
         self._vbar = AutoScrollbar(area, command=self.tree.yview); self._vbar.grid(row=0, column=1, sticky='ns')
         self._hbar = AutoScrollbar(area, orient='horizontal', command=self.tree.xview); self._hbar.grid(row=1, column=0, sticky='ew')
         self.tree.configure(yscrollcommand=self._yscroll, xscrollcommand=self._hbar.set)
         self.tree.bind('<<TreeviewSelect>>', self._capture_selection)
+        self.tree.bind('<Control-a>', self._select_page)
+        self.tree.bind('<Control-A>', self._select_page)
         self.tree.bind('<Button-3>', self._context)
         self.tree.bind('<Map>', lambda e: self._align_vbar(), add='+')
         self.tree.bind('<<ThemeChanged>>', self._reset_vbar_offset, add='+')
@@ -105,12 +111,67 @@ class DataTable(ttk.Frame):
         self.records = converted; self._next_id = len(converted); self.selected.clear(); self.page = 0; self.refresh()
 
     def insert_row(self, values):
-        if len(values) != len(self.keys):
-            raise ValueError('列数不匹配')
-        key = str(self._next_id); self._next_id += 1
-        vals = list(values)
-        self.records.append({'id': key, 'values': vals, 'lower': [str(v).casefold() for v in vals]})
-        self.refresh(); return key
+        return self.extend_rows((values,))[0]
+
+    def extend_rows(self, rows):
+        """Append a batch atomically and keep the current page and selection."""
+        added = []
+        for row in rows:
+            values = list(row)
+            if len(values) != len(self.keys):
+                raise ValueError('列数不匹配')
+            added.append({'id': str(self._next_id + len(added)), 'values': values,
+                          'lower': [str(v).casefold() for v in values]})
+        if not added:
+            return []
+        self.records.extend(added)
+        self._next_id += len(added)
+        ids = [r['id'] for r in added]
+        # A pending query invalidates older matches as well. For a sorted
+        # batch, one stable full sort avoids a quadratic sequence of inserts.
+        if self._search_job is not None or (self.sort_column is not None and len(added) > 1):
+            self.refresh()
+            return ids
+
+        query = self.query.get().casefold().strip()
+        pairs = [(self._key_index[k], v) for k, v in self.filters.items()]
+        end = (self.page + 1) * self.page_size
+        changed = False
+        for row in added:
+            low = row['lower']
+            if query and not any(query in cell for cell in low):
+                continue
+            if any(low[index] != value for index, value in pairs):
+                continue
+            position = self._insertion_point(row)
+            self.filtered.insert(position, row)
+            changed |= position < end
+        if changed:
+            self._capture_selection()
+            self._render(keep_rows=True)
+        else:
+            self._update_footer()
+        return ids
+
+    def _insertion_point(self, row):
+        if self.sort_column is None:
+            return len(self.filtered)
+        col = self._key_index[self.sort_column]
+        value = row['values'][col]
+        if not str(value).strip():
+            return len(self.filtered)
+        key = _sort_key(value)
+        lo, hi = 0, len(self.filtered)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            other = self.filtered[mid]['values'][col]
+            if not str(other).strip():
+                hi = mid
+            elif (_sort_key(other) < key if self.reverse else _sort_key(other) > key):
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
 
     def _search_changed(self, *_):
         if self._search_job is not None: self.after_cancel(self._search_job)
@@ -140,17 +201,19 @@ class DataTable(ttk.Frame):
         self._capture_selection()
         query = self.query.get().casefold().strip()
         filter_pairs = [(self._key_index[key], value) for key, value in self.filters.items()]
-        if not query and not filter_pairs:
-            filtered = list(self.records)
-        else:
-            filtered = []
-            for row in self.records:
-                low = row['lower']
-                if query and not any(query in cell for cell in low):
-                    continue
-                if filter_pairs and any(low[idx] != val for idx, val in filter_pairs):
-                    continue
-                filtered.append(row)
+        filtered = self.records
+        for index, value in filter_pairs:
+            filtered = [r for r in filtered if r['lower'][index] == value]
+        if query:
+            matches = []
+            for row in filtered:
+                for cell in row['lower']:
+                    if query in cell:
+                        matches.append(row)
+                        break
+            filtered = matches
+        elif filtered is self.records:
+            filtered = self.records.copy()
         if self.sort_column is not None:
             index = self._key_index[self.sort_column]
             filled = [r for r in filtered if str(r['values'][index]).strip()]
@@ -160,36 +223,52 @@ class DataTable(ttk.Frame):
         self.page = 0 if reset_page else min(self.page, self.page_count - 1)
         self._render()
 
-    def _render(self):
+    def _render(self, *, keep_rows=False):
         self._rendering = True
         try:
-            self.tree.delete(*self.tree.get_children())
             rows = self.filtered[self.page * self.page_size:(self.page + 1) * self.page_size]
-            for row in rows:
-                self.tree.insert('', 'end', iid=row['id'], values=row['values'])
+            existing = set(self.tree.get_children())
+            retain = existing.intersection(r['id'] for r in rows) if keep_rows else set()
+            removed = existing - retain
+            if removed:
+                self.tree.delete(*removed)
+            for index, row in enumerate(rows):
+                if row['id'] not in retain:
+                    self.tree.insert('', index, iid=row['id'], values=row['values'])
             chosen = [row['id'] for row in rows if row['id'] in self.selected]
-            if chosen: self.tree.selection_set(chosen)
-            for column in self.columns:
-                text = column['text'] + (' ▼' if self.reverse else ' ▲') if column['key'] == self.sort_column else column['text']
-                self.tree.heading(column['key'], text=text)
-            self.page_info.set(f'{self.page + 1} / {self.page_count} 页 · {len(self.filtered)} 条')
-            for button, disabled in [(self.first, self.page == 0), (self.prev, self.page == 0),
-                                     (self.next, self.page == self.page_count - 1), (self.last, self.page == self.page_count - 1)]:
-                button.state(['disabled'] if disabled else ['!disabled'])
-            self.status.set(f'总计 {len(self.records)} 条 · 已选 {len(self.selected)} 条' +
-                            (' · 已应用筛选' if self.filters or self.query.get() else ''))
+            if chosen and set(chosen) != set(self.tree.selection()):
+                self.tree.selection_set(chosen)
+            if not keep_rows:
+                for column in self.columns:
+                    text = column['text'] + (' ▼' if self.reverse else ' ▲') if column['key'] == self.sort_column else column['text']
+                    self.tree.heading(column['key'], text=text)
+            self._update_footer()
         finally:
             self._rendering = False
+
+    def _update_footer(self):
+        self.page_info.set(f'{self.page + 1} / {self.page_count} 页 · {len(self.filtered)} 条')
+        for button, disabled in [(self.first, self.page == 0), (self.prev, self.page == 0),
+                                 (self.next, self.page == self.page_count - 1), (self.last, self.page == self.page_count - 1)]:
+            button.state(['disabled'] if disabled else ['!disabled'])
+        self._selection_status()
+
+    def _selection_status(self):
+        self.status.set(f'总计 {len(self.records)} 条 · 已选 {len(self.selected)} 条' +
+                        (' · 已应用筛选' if self.filters or self.query.get() else ''))
 
     def _capture_selection(self, event=None):
         if self._rendering: return
         visible = set(self.tree.get_children())
         self.selected.difference_update(visible); self.selected.update(self.tree.selection())
-        if self.selected:
-            valid = {row['id'] for row in self.records}
-            self.selected.intersection_update(valid)
+        # Row IDs are append-only. set_rows() resets selection when IDs are
+        # replaced, so paging never needs a scan of all records.
         if event is not None:
-            self.status.set(f'总计 {len(self.records)} 条 · 已选 {len(self.selected)} 条')
+            self._selection_status()
+
+    def _select_page(self, event):
+        self.tree.selection_set(self.tree.get_children())
+        return 'break'
 
     def goto_page(self, page):
         self._capture_selection(); self.page = max(0, min(self.page_count - 1, int(page))); self._render()

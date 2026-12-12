@@ -37,6 +37,7 @@ NAVIGATION = [
     ('treeview', '树形与多列列表', 'layers', '层级节点、多列排序列表。', 'TreeView Treeview SortableTreeview'),
     ('datagrid', '数据表格', 'library', '搜索、筛选、排序、分页与导出。', 'DataGrid DataTable'),
     ('spreadsheet', '电子表格', 'library', '单元格选择、编辑、复制粘贴与撤销。', 'Spreadsheet Excel'),
+    ('rows', '长表单', 'list', '一万行可编辑记录，滚动时复用可见行。', 'VirtualRows 表单 虚拟列表'),
     ('cardlist', '卡片列表', 'layers', '大数据量卡片列表，单一画布绘制。', 'CardList ItemsView'),
     (None, '日期与时间', 'calendar', 'datetime', ''),
     ('date', '日期选择', 'calendar', '输入或在日历中选择日期，支持范围限制。', 'CalendarDatePicker DateEntry Calendar'),
@@ -294,22 +295,19 @@ class Demo(tk.Tk):
         if key == self.active:
             return
         previous = self.pages.get(self.active)
-        if key not in self.pages:
-            page = ui.ScrollArea(self.deck)
-            page.body.configure(padding=(self.px(40), self.px(28), self.px(40), self.px(36)))
-            self.pages[key] = page
+        first_visit = key not in self.pages
+        if first_visit:
             started = time.perf_counter()
-            getattr(self, 'page_' + key)(page.body)
-            built = (time.perf_counter() - started) * 1000
-        else:
-            built = None
+            if key == 'rows':
+                page = self.page_rows(self.deck)
+            else:
+                page = ui.ScrollArea(self.deck)
+                page.body.configure(padding=(self.px(40), self.px(28), self.px(40), self.px(36)))
+                getattr(self, 'page_' + key)(page.body)
+            self.pages[key] = page
         page = self.pages[key]
-        if built is not None:
-            page.prepare(max(1, self.deck.winfo_width()), max(1, self.deck.winfo_height()))
-        page.place(x=0, y=0, width=0, height=0, relwidth=1, relheight=1)
-        page.lift()
-        if previous is not None:
-            previous.place_forget()
+        page.show(previous)
+        built = (time.perf_counter() - started) * 1000 if first_visit else None
         if self.active is not None and not getattr(self, '_going_back', False):
             self.history = (self.history + [self.active])[-30:]
         self.active = key
@@ -738,7 +736,7 @@ class Demo(tk.Tk):
                                              kind='success' if all(f.validate() for f in fields) else 'warning')).pack(anchor='w', pady=(self.px(6), 0))
 
     def page_richtext(self, body):
-        self.header(body, 'richtext', ('RoundedText', 'tk.Text'))
+        self.header(body, 'richtext', ('RoundedText', 'TextStream', 'tk.Text'))
         ex = self.example(body, '多行文本', description='保留 tk.Text 全部接口：标签、撤销、选择与滚动。', options=True, code='''
             editor = ui.RoundedText(parent, height=8, wrap='word', undo=True)
             editor.configure(state='disabled')
@@ -761,6 +759,24 @@ class Demo(tk.Tk):
         t = tk.Text(ex.demo, height=3, wrap='word')
         t.insert('1.0', '这是原生 tk.Text。')
         t.pack(fill='x')
+        ex = self.example(body, '流式输出', options=True, code='''
+            log = ui.RoundedText(parent, state='disabled')
+            log.pack(fill='x')
+            log.stream.write('已完成一项' + chr(10))
+            log.stream.follow = True
+        ''')
+        log = ui.RoundedText(ex.demo, height=5, state='disabled', wrap='none')
+        log.pack(fill='x')
+        writer = log.stream
+        writer.follow = True
+        position = [0]
+        def append_lines():
+            for _ in range(100):
+                position[0] += 1
+                writer.write(f'记录 {position[0]:05d}    已完成校验\n')
+        append_lines()
+        ex.option(ttk.Button(ex.options, text='追加 100 行', command=append_lines))
+        ex.option(ttk.Button(ex.options, text='清空', command=lambda: writer.set('')))
         ex = self.example(body, '快捷键块', code='''
             ttk.Button(parent, text='Ctrl+Shift+S', command=save)
         ''')
@@ -845,6 +861,10 @@ class Demo(tk.Tk):
         row = self.row(ex.demo, 8)
         ttk.Button(row, text='导出筛选结果', style='Primary.TButton', command=lambda: table.export_csv(scope='filtered')).pack(side='left', padx=(0, self.px(8)))
         ttk.Button(row, text='恢复列布局', command=table.reset_layout).pack(side='left')
+        def append_rows():
+            first = len(table.records) + 1
+            table.extend_rows((f'资料_{n:03d}.csv', n, '待处理', '工作') for n in range(first, first+100))
+        ttk.Button(row, text='追加 100 行', command=append_rows).pack(side='left', padx=self.px(8))
 
     def page_spreadsheet(self, body):
         self.header(body, 'spreadsheet', ('Spreadsheet',))
@@ -1324,11 +1344,74 @@ class Demo(tk.Tk):
             ui.reveal_window(win)
         ttk.Button(body, text='打开窗口', command=show).pack(anchor='w')
 
+    def page_rows(self, deck):
+        # Keep the record variables outside the recycled widget. Only visited
+        # records need a model here. Each physical button has one command.
+        values = {}
+        px = self.px
+        def create(parent):
+            row = ttk.Frame(parent, padding=(px(24), px(5)))
+            row.code = ttk.Label(row, width=11, style='Muted.TLabel')
+            row.code.pack(side='left')
+            row.name = ttk.Entry(row, width=18)
+            row.name.pack(side='left', fill='x', expand=True)
+            row.group = ttk.Combobox(row, state='readonly', width=10, values=('水位', '流量', '压力'))
+            row.group.pack(side='left', padx=px(12))
+            row.enabled = ttk.Checkbutton(row, text='启用')
+            row.enabled.pack(side='left')
+            def reset():
+                name, group, enabled = values[row.index]
+                name.set(f'监测点 {row.index + 1:05d}')
+                group.set('水位')
+                enabled.set(True)
+            ttk.Button(row, text='重置', style='Quiet.TButton', command=reset).pack(side='left', padx=(px(12), 0))
+            return row
+
+        def bind(row, i):
+            if i not in values:
+                values[i] = (tk.StringVar(self, f'监测点 {i + 1:05d}'),
+                             tk.StringVar(self, ('水位', '流量', '压力')[i % 3]),
+                             tk.BooleanVar(self, True))
+            name, group, enabled = values[i]
+            row.index = i
+            row.code.configure(text=f'#{i+1:05d}')
+            row.name.configure(textvariable=name)
+            row.group.configure(textvariable=group)
+            row.enabled.configure(variable=enabled)
+
+        return ui.VirtualRows(deck, count=10000, row_height=px(46), create_row=create, bind_row=bind)
+
     def page_legacy(self, body):
         self.header(body, 'legacy')
-        tk.Entry(body).pack(anchor='w')
-        tk.Button(body, text='执行', command=self.say('已执行')).pack(anchor='w', pady=8)
-        tk.Checkbutton(body, text='显示详情', variable=self.var(tk.BooleanVar, True)).pack(anchor='w')
+        box = self.example(body, '输入与选择', code='''
+            ui.apply_theme(root)
+            field = tk.Entry(root)
+            ui.set_placeholder(field, '项目名称')
+            field.pack(fill='x')
+        ''')
+        panel = box.demo
+        panel.columnconfigure(1, weight=1)
+        tk.Label(panel, text='项目名称').grid(row=0, column=0, padx=(0, 18), sticky='w')
+        name = tk.Entry(panel)
+        name.grid(row=0, column=1, sticky='ew')
+        ui.set_placeholder(name, '输入项目名称')
+        tk.Button(panel, text='应用', command=lambda: self.status.set(name.get() or '请输入名称')).grid(
+            row=0, column=2, padx=(12, 0), sticky='ns')
+        tk.Label(panel, text='样本数').grid(row=1, column=0, sticky='w')
+        tk.Spinbox(panel, from_=1, to=100, width=9).grid(row=1, column=1, sticky='w', pady=14)
+        tk.Label(panel, text='显示方式').grid(row=2, column=0, sticky='w')
+        options = tk.Frame(panel)
+        options.grid(row=2, column=1, sticky='w')
+        mode = self.var(tk.StringVar, '简洁')
+        for text in ('简洁', '完整'):
+            tk.Radiobutton(options, text=text, variable=mode, value=text).pack(side='left', padx=(0, 18))
+        tk.Checkbutton(options, text='显示详情', variable=self.var(tk.BooleanVar, True)).pack(side='left')
+        box = self.example(body, '多行文本与列表')
+        tk.Listbox(box.demo, listvariable=self.var(tk.StringVar, ('草稿', '待复核', '已完成')),
+                   width=14, height=4).pack(side='left', fill='y', padx=(0, 14))
+        notes = tk.Text(box.demo, height=4, width=24, wrap='word')
+        notes.insert('1.0', '在这里编辑备注')
+        notes.pack(side='left', fill='both', expand=True)
 
 
 def main():

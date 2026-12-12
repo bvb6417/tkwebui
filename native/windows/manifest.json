@@ -16,75 +16,83 @@
     },
     {
       "path": "generic/tkCanvImg.c",
-      "sha256": "796241da88f87bdb15864e26ee5dcb2bd8860ac37cf71a5edf1903b1beceec00"
+      "sha256": "896c23f236510912e0fe6a6335aa7a57b093ba90c9ff06519ccb85c797c43ff6"
     },
     {
       "path": "generic/tkCanvWind.c",
-      "sha256": "d7d7b3fb316c566b7b5ce8b79b0da89c69bf9a79c10c701e6029a8c5da5f4691"
+      "sha256": "6f6404b7b09e6e29dfddbbf77805bf88ea7508a115aa5de453c0103cb5c8e974"
     },
     {
       "path": "generic/tkCanvas.c",
-      "sha256": "664b9e627240e078cc5e5356db718d6ab9c95135dc3192a55e9859a11d02fe30"
+      "sha256": "89e91b310e27287ad78428916a9bb5c812f57b9dd0a2586de8f8af5067d471e4"
     },
     {
       "path": "generic/tkFrame.c",
-      "sha256": "afeba361f1f6689a4cef555f8098ac899238a7e2f74520ee2a0103438f26a170"
+      "sha256": "d6ba847d55711a5d7675329dbb04a9f441a25a21ff330319de3e8f700dc978f8"
     },
     {
       "path": "generic/tkGeometry.c",
-      "sha256": "1ae503297e1ec071ca00d9044f005fa01390b7ef76ce46df3933278451e69f5b"
+      "sha256": "c39c6274dbe76ef6507aa5b302a096eec6ddd396e85cff2096fe5d58a88698c8"
     },
     {
       "path": "generic/tkImage.c",
-      "sha256": "c5a5e20fe223b4b633eb6e6d471d1e8ee2b16ec3beb25505fd92ec34a8f3dc39"
+      "sha256": "5c79c5468fe6473cbc6b35a02767eb02378685d0625a075770ddb5c73a651350"
     },
     {
       "path": "generic/tkInt.h",
-      "sha256": "7f1205b496f1b06c9b4d702e76394177104abb07b6ac2bb1bc1266e158a98096"
+      "sha256": "90dc06d01b1acd272b8bf3c724694915aab8dd10394320babce7ecbf3c4090bc"
     },
     {
       "path": "generic/tkText.c",
-      "sha256": "cade63a659ed363ce9c16120f08c5b4b283498de6eb9ed791e342319c6d7c364"
+      "sha256": "8637f97b5c625b6b69574d04f084bf4821fff7406e609b95a29d140827f1048d"
+    },
+    {
+      "path": "generic/tkText.h",
+      "sha256": "ac8b094011a5c733d0df7320ed0c47428cc1f62eb811714a2c97190630169d0c"
     },
     {
       "path": "generic/tkTextDisp.c",
-      "sha256": "c335efdcb7a115692dc0e2757fb44edf229bb9742cb580a037626602b9dc07b8"
+      "sha256": "e17d70ce49d0534a3a316280041974f818ee0281e3ba232715b1555bd4fef81a"
+    },
+    {
+      "path": "generic/tkTextImage.c",
+      "sha256": "0304727bc8237a5cc4b9eb708a615c66cac3e3d530e0e7602660552122480f68"
     },
     {
       "path": "generic/tkWindow.c",
-      "sha256": "d22ab69b6290e3f7d04e10a81d2f51baeeaad9f6bdde267f9af7dd53b13296c4"
+      "sha256": "ecb3c4d807af599a09298d3eda1afa287ccba750b5bed870791423a7f75d4d1f"
     },
     {
       "path": "generic/ttk/ttkClamTheme.c",
-      "sha256": "c0218dcf1926b4d219fe172f551a5e79cf4fcea17f508ae51f857a6f39aa9b1d"
+      "sha256": "eaf64e430594948e99a1d169e85a6b899cd19d2200122605e5b50bef63271a19"
     },
     {
       "path": "generic/ttk/ttkElements.c",
-      "sha256": "fef97131ec996ac55e679e423cddd7abedadbfec22526df8f42ec67ff864da66"
+      "sha256": "d0ce0b1156f64e8db235c00c37343e32d802ec0e0d7d8e6e68e786b8b0a884a8"
     },
     {
       "path": "generic/ttk/ttkImage.c",
-      "sha256": "e001453575b81553541159a22f3fe7b8495556013f09466364ae590cfd69e7a1"
+      "sha256": "5ff3b1c9e5a5419b464898ddfa525c77251f161458ecf8b2f83d5eb3f7a2bf52"
     },
     {
       "path": "generic/ttk/ttkLayout.c",
-      "sha256": "9436707ffe6bb4171d19e02e2cfc852c329f47923b707cbf2b94c44eaf0ad8b6"
+      "sha256": "7bd1b876e92f4c34a960ece6d96d76b605b168c322e98236740206955c51b519"
     },
     {
       "path": "generic/ttk/ttkTheme.c",
-      "sha256": "83d077b5ada33ffaa7c1c549b91076a44dd4f740a5d9d1cedb4e7dfe9207375d"
+      "sha256": "561250d32c3ec46374b95b6d6f98f1d1a6fbe06dda15c04e1ed5ac701200051e"
     },
     {
       "path": "generic/ttk/ttkThemeInt.h",
-      "sha256": "8c4e824e056868551484362cd62d5f11c7be6588baecd755aa5d891054431eaf"
+      "sha256": "3b98214adddb9af6efab4fb1da4462e20630040418febe1eae8774a24d10bca3"
     },
     {
       "path": "generic/ttk/ttkWidget.c",
-      "sha256": "48688dcb7692353071520c12b62cc7b44e5b9a7436beca909eb14ee0389ddb70"
+      "sha256": "bb5df6c0103f73ab05d4a2c2a8fe29c0b798b5d49c35cd77cf778b95768d4e28"
     },
     {
       "path": "generic/ttk/ttkWidget.h",
-      "sha256": "4dae57f17deee5bf36115af32c2205ca3c3c270e3dd2fd884228524f86aecb13"
+      "sha256": "e81cf87af9f9c1b539cc7ebc54e6ef238f0e576a90400983846abc53faf12fdc"
     },
     {
       "path": "win/makefile.vc",
@@ -92,40 +100,40 @@
     },
     {
       "path": "win/tkWinButton.c",
-      "sha256": "1b05e2b8126b3b0211db864238389e69490254a2564a1ffad36976f92ba51bed"
+      "sha256": "ff841050f07dda5b481e5298623e5e1d8901e53eaafb0469ab2c80a673c26ec6"
     },
     {
       "path": "win/tkWinDraw.c",
-      "sha256": "f713818819f8ae4d6157a6d183902225bcaf7494ab4e96baabd84fe888483219"
+      "sha256": "7e079e141fda1acc446e629c776eb9532aef363628d46249c5e4029047990aa1"
     },
     {
       "path": "win/tkWinFont.c",
-      "sha256": "7f52d4ad4396edf66baf11f2716ccf782a157eca8ad067c9850d1df7a6e57bb8"
+      "sha256": "792d72974020cd33affb9cf55ec123875813313c815a0a53ea106829124e26ff"
     },
     {
       "path": "win/tkWinInit.c",
-      "sha256": "f9732ad45e2e9f95eb2fae41e8a9aa19964186a8d97a8b5223f6868f0f0b30fb"
-    },
-    {
-      "path": "win/tkWinWindow.c",
-      "sha256": "34959d5d65187e295dbd49529c0e05af651b8f7ded191916e47caeef801bb6f5"
-    },
-    {
-      "path": "win/tkWinWm.c",
-      "sha256": "dbabe4d37df7b3e67b7066feda49f48c294eef208676486784c2c37a12c146ab"
-    },
-    {
-      "path": "win/tkWinX.c",
-      "sha256": "ea47b4cc267f38770cf5bcbafeafdc9cd44f15fc5167845be133ba529c7f36e3"
+      "sha256": "6ab25dbb8b4a935845fe5457bff40ed54b21c8017d05dd96b6098326c82e2418"
     },
     {
       "path": "win/tkWinNative.c",
-      "sha256": "464aa281fac34dc7881ef3996cab8579a147cbf1d5bad51cb84dc9b0534373f4"
+      "sha256": "81d686597ea6df833d0dd525122eb1602b0da04b4a5a83cc5de7c7b0ff8a712d"
     },
     {
       "path": "win/tkWinNative.h",
-      "sha256": "ce4d5252066fab929952773b3e4cc7b78273aa34fcf518537c0509ecea9ab2d2"
+      "sha256": "f23f5f39a15d8cac7f01ee569fd2994e3c78cb5204ca2ff01bf7d5c740f017d0"
+    },
+    {
+      "path": "win/tkWinWindow.c",
+      "sha256": "2ead0bc7dfd2857a4d83bbe38663da6a14bcc23eed61a75c0bdf836c4cb2bc28"
+    },
+    {
+      "path": "win/tkWinWm.c",
+      "sha256": "faa17fed9a3a33d683bc5909594a5666fafc10ac836b8d238a34bdbba3d892fa"
+    },
+    {
+      "path": "win/tkWinX.c",
+      "sha256": "22e6078b2c651038704ca434e4aae10b062a26f5c12004c19c0a91595c254aff"
     }
   ],
-  "gallery_runtime_sha256": "c864412b4e16b936817735c4353afd9a69d8a3c37d1f8e9517bf2c06390c81eb"
+  "gallery_runtime_sha256": "f21fa278521a7f0e9aa68603ce4920191169ee1b99f583396b40b255f0d1bbd1"
 }

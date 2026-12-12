@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from .core import Card
+from .core import Card, PALETTE, _cached_patch
 from .tcl_bridge import on_map
 from .popups import ChoicePopup
 
@@ -72,8 +72,113 @@ def _combo(widget):
     widget.bind('<Destroy>', close, add='+')
 
 
-def install_legacy(root):
+def _classic_defaults(root):
+    """Apply low-priority Tk resources before geometry is negotiated.
+
+    Explicit widget options and application resource files take precedence.
+    Existing widgets retain any option differing from its Tk default.
+    """
+    c = PALETTE
+    px = lambda n: max(1, round(n * root._tkwebui_scale))
+    text = dict(background=c['bg'], foreground=c['fg'])
+    choice = dict(text, activeBackground=c['bg'], activeForeground=c['accent'],
+                  disabledForeground=c['disabled'], highlightThickness=0)
+    action = dict(choice, background=c['selected'], foreground=c['accent_hover'],
+                  activeBackground=c['active'], relief='flat', borderWidth=0,
+                  padX=px(12), padY=px(6))
+    field = dict(text, relief='flat', borderWidth=px(5), highlightThickness=1,
+                 highlightColor=c['accent'], highlightBackground=c['border'],
+                 insertBackground=c['fg'], selectBackground=c['selected'],
+                 selectForeground=c['fg'], disabledBackground=c['sidebar'],
+                 disabledForeground=c['muted'], readonlyBackground=c['sidebar'])
+    resources = {
+        'Frame': dict(background=c['bg']),
+        'Label': text, 'Message': text, 'Labelframe': text,
+        'Button': action, 'Menubutton': action,
+        'Checkbutton': choice, 'Radiobutton': choice,
+        'Entry': field, 'Spinbox': dict(field, buttonBackground=c['sidebar'],
+                                       buttonUpRelief='flat', buttonDownRelief='flat'),
+        'Scale': dict(text, activeBackground=c['selected'], troughColor=c['active'],
+                      highlightThickness=0, sliderRelief='flat', borderWidth=1),
+        'Panedwindow': dict(background=c['border'], borderWidth=0, sashWidth=px(4)),
+    }
+    for cls, options in resources.items():
+        for key, value in options.items():
+            root.option_add(f'*{cls}.{key}', value, 'widgetDefault')
+
+    def adapt(widget):
+        if isinstance(widget, ttk.Widget):
+            return
+        options = resources.get(widget.winfo_class())
+        if options is None:
+            return
+        updates = {}
+        for key, spec in widget.configure().items():
+            if len(spec) != 5:
+                continue
+            _, resource, _, default, current = spec
+            if resource in options and str(default) == str(current):
+                updates[key] = options[resource]
+        if updates:
+            widget.configure(**updates)
+    return adapt
+
+
+def _choice_images(root, radio):
+    from .render import SmoothImage
+    cache = root.__dict__.setdefault('_tkwebui_choice_images', {})
+    if radio not in cache:
+        scale = root._tkwebui_scale
+        size = max(14, round(16 * scale))
+        edge = max(1, round(scale))
+        images = []
+        for state in ('off', 'on', 'mixed'):
+            color = PALETTE['accent'] if state != 'off' else '#939BA8'
+            with SmoothImage(root, size, size) as surface:
+                if radio:
+                    margin = 1 + edge / 2
+                    surface.ellipse((margin, margin, size-margin, size-margin), outline=color, width=edge)
+                    if state == 'on':
+                        surface.ellipse((size*.28, size*.28, size*.72, size*.72), fill=color)
+                    elif state == 'mixed':
+                        surface.line([size*.3, size*.5, size*.7, size*.5], color, edge)
+                    image = surface.photo()
+                else:
+                    fill = PALETTE['bg'] if state == 'off' else color
+                    image = _cached_patch(root, fill, color, PALETTE['bg'], round(3*scale),
+                                          height=size, width=size)
+                    if state != 'off':
+                        path = (.23, .51, .43, .7, .77, .3) if state == 'on' else (.25, .5, .75, .5)
+                        surface.line([v*size for v in path], '#FFFFFF', max(1, 1.7*scale))
+                        image = image.copy()
+                        overlay = surface.photo()
+                        root.tk.call(image, 'copy', overlay)
+                images.append(image)
+        cache[radio] = images
+    return cache[radio]
+
+
+def _classic_choice(widget):
+    # Keep indicatorless buttons, custom artwork, explicit dimensions (which
+    # use character units without an image), and custom fills as supplied.
+    if not widget.tk.getboolean(widget.cget('indicatoron')) or any(
+            str(widget.cget(k)) for k in ('image', 'bitmap', 'selectimage', 'tristateimage')):
+        return
+    if (int(widget.cget('width')) or int(widget.cget('height')) or
+            str(widget.cget('background')) != PALETTE['bg'] or
+            str(widget.cget('compound')) != 'none' or
+            str(widget.cget('selectcolor')) != str(widget.configure('selectcolor')[-2])):
+        return
+    root = widget._root()
+    off, on, mixed = _choice_images(root, isinstance(widget, tk.Radiobutton))
+    widget.configure(image=off, selectimage=on, tristateimage=mixed, indicatoron=False,
+                     compound='left', relief='flat', offrelief='flat', borderwidth=0,
+                     padx=max(2, round(4 * root._tkwebui_scale)), selectcolor=PALETTE['bg'])
+
+
+def install_legacy(root, *, classic_defaults=True):
     install_menu_compatibility(root)
+    adapt = _classic_defaults(root) if classic_defaults else None
     from .popups import ThemedCombobox
 
     def attach(widget):
@@ -82,6 +187,9 @@ def install_legacy(root):
             return
         if getattr(widget, '_web_legacy', False):
             return
+        if classic_defaults and isinstance(widget, (tk.Checkbutton, tk.Radiobutton)):
+            _classic_choice(widget)
+            return
         if not isinstance(widget, (tk.Text, tk.Listbox, ttk.Combobox)) or isinstance(widget, ThemedCombobox):
             return
         widget._web_legacy = True
@@ -89,9 +197,11 @@ def install_legacy(root):
             _combo(widget)
         elif str(widget.cget('relief')) != 'flat':
             _field_shell(widget)
-    on_map(root, attach)
+    on_map(root, attach, once=True)
     def visit(parent):
         for child in parent.winfo_children():
+            if adapt is not None:
+                adapt(child)
             if child.winfo_ismapped():
                 attach(child)
             visit(child)

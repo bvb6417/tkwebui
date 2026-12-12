@@ -4,7 +4,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 from .core import PALETTE, Card, Modal
-from .forms import SEMANTIC, Badge
+from .forms import SEMANTIC, Badge, tint
 from .render import SmoothImage
 from .tcl_bridge import unbind
 
@@ -75,7 +75,7 @@ def notify(master, message, **kwargs): return ToastNotification(master, message,
 
 
 class TextProgress(ttk.Frame):
-    def __init__(self, master, *, variable=None, value=0, maximum=100, mask='{value:.0f}%', text='',
+    def __init__(self, master, *, variable=None, value=0, maximum=100, mask='{percent:.0f}%', text='',
                  orient='horizontal', mode='determinate', kind='primary', length=240, thickness=28, track_inset=None, **kwargs):
         super().__init__(master, **kwargs)
         if maximum <= 0 or orient not in ('horizontal', 'vertical'):
@@ -93,6 +93,7 @@ class TextProgress(ttk.Frame):
         self.canvas.pack(fill='both', expand=True)
         self._track = self.canvas.create_rectangle(0, 0, 0, 0, fill=PALETTE['hover'], outline='')
         self._fill = self.canvas.create_rectangle(0, 0, 0, 0, fill=PALETTE['accent'], outline='')
+        self._edge = self.canvas.create_rectangle(0, 0, 0, 0, outline='')
         self._label = self.canvas.create_text(0, 0, text='', fill=PALETTE['fg'], font='TkDefaultFont',
                                               angle=0 if orient == 'horizontal' else 90)
         self.canvas.bind('<Configure>', lambda e: self.draw())
@@ -127,11 +128,20 @@ class TextProgress(ttk.Frame):
         else: a = 0.0; b = ratio
         if horizontal: c.coords(self._fill, inset + span*a, 0, inset + span*b, h)
         else: c.coords(self._fill, 0, inset + span*(1-b), w, inset + span*(1-a))
-        c.itemconfigure(self._fill, fill=color, state='normal' if b > a else 'hidden')
+        # A light value band keeps the centred caption legible even when
+        # the boundary passes through a glyph. The edge carries the exact
+        # progress colour and shares endpoints with ProgressSlider.
+        edge = min(self.px(3), h if horizontal else w)
+        if horizontal:
+            c.coords(self._edge, inset + span*a, h-edge, inset + span*b, h)
+        else:
+            c.coords(self._edge, w-edge, inset + span*(1-b), w, inset + span*(1-a))
+        state = 'normal' if b > a else 'hidden'
+        c.itemconfigure(self._edge, fill=color, state=state)
+        c.itemconfigure(self._fill, fill=tint(color, .82), state=state)
         caption = self.text or self.mask.format(value=val, maximum=self.maximum, percent=ratio * 100)
-        foreground = '#FFFFFF' if a <= .5 <= b else PALETTE['fg']
         c.coords(self._label, w / 2, h / 2)
-        c.itemconfigure(self._label, text=caption, fill=foreground)
+        c.itemconfigure(self._label, text=caption, fill=PALETTE['fg'])
 
     def start(self, interval=16):
         if self._timer is not None: return
@@ -185,7 +195,7 @@ class Meter(ttk.Frame):
 
     def schedule(self):
         if not self._closed and self._draw_job is None:
-            self._draw_job = self.after(16, self.draw)
+            self._draw_job = self.after_idle(self.draw) if self._geometry is None else self.after(16, self.draw)
 
     def get(self): return float(self.variable.get())
 

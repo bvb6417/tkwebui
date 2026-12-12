@@ -92,7 +92,7 @@ class AutoScrollbar(ttk.Scrollbar):
     def set(self, first, last):
         super().set(first, last)
         self._needed = _needs_scrollbar(first, last)
-        if self._visibility_job is None:
+        if self._visibility_job is None and self._needed != bool(self.winfo_manager()):
             self._visibility_job = self.after_idle(self._sync)
 
     def _sync(self):
@@ -156,7 +156,7 @@ class _AutoHideController:
         result = self.tk.call(self.native, *args)
         if len(args) >= 3 and args[0] == 'set':
             self.needed = _needs_scrollbar(args[1], args[2])
-            if not self.closed and self.job is None:
+            if not self.closed and self.job is None and self.needed != bool(self.bar.winfo_manager()):
                 self.job = self.bar.after_idle(self._sync)
         return result
 
@@ -246,7 +246,7 @@ def install_auto_hide_scrollbars(root):
             return
         _AutoHideController(widget)
 
-    on_map(root, on_widget_mapped)
+    on_map(root, on_widget_mapped, once=True)
 
 
 def _attach_scrollbars(widget, container, *, x=True, y=True):

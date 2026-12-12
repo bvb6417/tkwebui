@@ -1,12 +1,13 @@
 """Native color/font pickers and an image viewport; Pillow is optional."""
 import colorsys
+from functools import lru_cache
 import struct
 import zlib
 import math
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, font as tkfont, filedialog
-from .core import PALETTE, Card
+from .core import PALETTE, Card, _cached_patch
 from .popups import ThemedCombobox
 from .forms import ResultDialog
 from .render import _ppm
@@ -57,6 +58,14 @@ def _resize_photo(master, decoded, width, height):
     return tk.PhotoImage(master=master, data=png, format='png')
 
 
+@lru_cache(maxsize=4)
+def _brightness_tables(rows):
+    # HSV value multiplies each channel by the same row factor. The hue
+    # changes during drags, but these 8-bit translation tables do not.
+    return tuple(bytes(round(v * (rows - 1 - y) / (rows - 1)) for v in range(256))
+                 for y in range(rows))
+
+
 class ColorPicker(ttk.Frame):
     def __init__(self, master, *, color='#087DFF', command=None, **kwargs):
         super().__init__(master, **kwargs)
@@ -91,10 +100,9 @@ class ColorPicker(ttk.Frame):
             spin.pack(side='left', padx=(0, 9)); spin.bind('<Return>', lambda e: self.apply_rgb()); spin.bind('<FocusOut>', lambda e: self.apply_rgb())
         palette = ttk.Frame(self); palette.pack(fill='x', pady=(3, 0)); self._swatches = []
         for color_value in ['#087DFF', '#159576', '#E8A138', '#D54B58', '#8B68D9', '#197FA8', '#16181D', '#FFFFFF']:
-            image = tk.PhotoImage(master=self, width=self.px(24), height=self.px(18)); image.put(color_value, to=(0, 0, image.width(), image.height()))
-            for box in [(0, 0, image.width(), 1), (0, image.height() - 1, image.width(), image.height()),
-                        (0, 0, 1, image.height()), (image.width() - 1, 0, image.width(), image.height())]:
-                image.put('#CCD1DC', to=box)
+            edge = PALETTE['border'] if color_value == '#FFFFFF' else color_value
+            image = _cached_patch(self, color_value, edge, PALETTE['bg'], self.px(4),
+                                  height=self.px(22), width=self.px(27))
             self._swatches.append(image)
             ttk.Button(palette, image=image, style='Quiet.TButton', command=lambda v=color_value: self.set_color(v)).pack(side='left', padx=1)
         self.status = tk.StringVar(self); ttk.Label(self, textvariable=self.status, style='Danger.TLabel').pack(anchor='w', pady=(5, 0))
@@ -187,7 +195,7 @@ class ColorPicker(ttk.Frame):
 
     def _schedule_gradient(self):
         if not self._closed and self._job is None:
-            self._job = self.after(16, self._draw_gradient)
+            self._job = self.after_idle(self._draw_gradient)
 
     def _draw_gradient(self):
         self._job = None
@@ -198,27 +206,19 @@ class ColorPicker(ttk.Frame):
         if sig == self._grad_sig:
             self._marker(); self._hue_marker(); return
         self._grad_sig = sig
-        # Render directly to RGB PNG bytes (no giant Tcl hex string put).
         cell = max(1, self.px(2))
-        cols = max(2, math.ceil(w / cell)); rows = max(2, math.ceil(h / cell))
-        pr, pg, pb = colorsys.hsv_to_rgb(self._h, 1.0, 1.0)
-        inv_c = 1.0 / (cols - 1); inv_r = 1.0 / (rows - 1)
-        col_r = [(1.0 + (pr - 1.0) * x * inv_c) * 255.0 for x in range(cols)]
-        col_g = [(1.0 + (pg - 1.0) * x * inv_c) * 255.0 for x in range(cols)]
-        col_b = [(1.0 + (pb - 1.0) * x * inv_c) * 255.0 for x in range(cols)]
-        buf = bytearray(cols * rows * 3)
-        pos = 0
-        for y in range(rows):
-            v = 1.0 - y * inv_r
-            for x in range(cols):
-                buf[pos] = int(col_r[x] * v + .5)
-                buf[pos + 1] = int(col_g[x] * v + .5)
-                buf[pos + 2] = int(col_b[x] * v + .5)
-                pos += 3
+        cols = max(2, math.ceil(w / cell))
+        rows = max(2, math.ceil(h / cell))
+        hue = colorsys.hsv_to_rgb(self._h, 1.0, 1.0)
+        top = bytes(round((1 + (channel - 1) * x / (cols - 1)) * 255)
+                    for x in range(cols) for channel in hue)
+        buf = b''.join(top.translate(table) for table in _brightness_tables(rows))
         source = tk.PhotoImage(master=self, data=_ppm(cols, rows, buf), format='ppm')
-        self._gradient = source.zoom(cell) if cell > 1 else source
-        self.canvas.itemconfigure(self._grad_item, image=self._gradient)
-        self.canvas.tag_lower(self._grad_item)
+        if self._gradient is None:
+            self._gradient = tk.PhotoImage(master=self)
+            self.canvas.itemconfigure(self._grad_item, image=self._gradient)
+            self.canvas.tag_lower(self._grad_item)
+        self.tk.call(self._gradient, 'copy', source, '-zoom', cell, cell, '-shrink')
         self._marker(); self._hue_marker()
 
     def _marker(self):
@@ -312,6 +312,7 @@ class ImageViewer(ttk.Frame):
         self._source = None; self._pil = None; self._display = None; self._native_rows = None; self.path = None; self.error = ''
         self._fit = True; self.zoom_ratio = 1.; self.cx = self.cy = 0.; self._job = None; self._closed = False; self.max_render_pixels = max_render_pixels
         self._checker_photo = None; self._checker_size = (0, 0)
+        self._rendered_size = None
         self.dpi = getattr(self._root(), '_tkwebui_scale', None) or (self.winfo_fpixels('1i') / 96)
         tools = ttk.Frame(self); tools.pack(fill='x', pady=(0, 6))
         for text, command in [('打开', self.choose_file), ('适应窗口', self.fit), ('1:1', lambda: self.set_zoom(1)),
@@ -377,10 +378,12 @@ class ImageViewer(ttk.Frame):
             self.error = '无法打开图片：' + str(exc)
             if Image is None: self.error += '；JPEG / WebP 等格式可安装 Pillow 后使用'
             self.status.set(self.error); return False
+        self._rendered_size = None
         self._pil = pil; self._source = native; self._native_rows = None; self.path = path; self.error = ''; self.fit(); return True
 
     def set_image(self, image):
         if not isinstance(image, tk.PhotoImage): raise TypeError('set_image 接收 tkinter.PhotoImage')
+        self._rendered_size = None
         self._source = image.copy(); self._pil = None; self._native_rows = None; self.path = None; self.error = ''; self.fit()
 
     def _size(self):
@@ -389,6 +392,7 @@ class ImageViewer(ttk.Frame):
         return 0, 0
 
     def clear(self):
+        self._rendered_size = None
         self._source = self._pil = self._display = self._native_rows = None; self.path = None; self.error = ''
         self.canvas.itemconfigure(self._item, image='')
         self.canvas.itemconfigure(self._empty, state='normal'); self.status.set('未加载图片')
@@ -414,7 +418,7 @@ class ImageViewer(ttk.Frame):
 
     def _schedule(self):
         if not self._closed and self._job is None:
-            self._job = self.after(25, self._render)
+            self._job = self.after_idle(self._render) if self._display is None else self.after(25, self._render)
 
     def _render(self):
         self._job = None
@@ -426,15 +430,24 @@ class ImageViewer(ttk.Frame):
         if self._fit:
             self.zoom_ratio = min((cw - 16) / w, (ch - 16) / h, math.sqrt(self.max_render_pixels / (w * h)), 4096 / max(w, h))
             self.zoom_ratio = max(self.zoom_ratio, 1 / max(w, h)); self.cx = cw / 2; self.cy = ch / 2
+        size = (max(1, round(w * self.zoom_ratio)), max(1, round(h * self.zoom_ratio)))
+        if self._rendered_size == size:
+            self.canvas.coords(self._item, self.cx, self.cy)
+            return
         if self._pil is not None:
             from PIL import Image, ImageTk
-            size = (max(1, round(w * self.zoom_ratio)), max(1, round(h * self.zoom_ratio)))
             self._display = ImageTk.PhotoImage(self._pil.resize(size, Image.Resampling.LANCZOS), master=self)
             backend = 'Pillow'
         else:
-            if self._native_rows is None: self._native_rows = _photo_rows(self._source)
-            self._display = _resize_photo(self, self._native_rows, max(1, round(w * self.zoom_ratio)), max(1, round(h * self.zoom_ratio)))
+            if size == (w, h):
+                self._display = self._source
+            elif size[0] % w == size[1] % h == 0:
+                self._display = self._source.zoom(size[0] // w, size[1] // h)
+            else:
+                if self._native_rows is None: self._native_rows = _photo_rows(self._source)
+                self._display = _resize_photo(self, self._native_rows, *size)
             backend = 'Tk 原生'
+        self._rendered_size = size
         self.canvas.itemconfigure(self._empty, state='hidden'); self.canvas.itemconfigure(self._item, image=self._display)
         self.canvas.coords(self._item, self.cx, self.cy); self.canvas.tag_raise(self._item)
         actual = self._display.width() / w

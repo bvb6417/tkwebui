@@ -282,7 +282,7 @@ index 013347b..8ce723f 100644
  		break;
  	    }
 diff --git a/generic/tkImage.c b/generic/tkImage.c
-index d42ed7d..cf82ba0 100644
+index d42ed7d..5d6fc7c 100644
 --- a/generic/tkImage.c
 +++ b/generic/tkImage.c
 @@ -12,6 +12,10 @@
@@ -353,7 +353,7 @@ index d42ed7d..cf82ba0 100644
      typePtr = modelPtr->typePtr;
      modelPtr->typePtr = NULL;
      if (typePtr != NULL) {
-@@ -1137,3 +1163,16 @@ Tk_SetTSOrigin(
+@@ -1137,3 +1163,17 @@ Tk_SetTSOrigin(
   * fill-column: 78
   * End:
   */
@@ -366,7 +366,8 @@ index d42ed7d..cf82ba0 100644
 +    Image *image=(Image*)token;Tk_ImageType *type;
 +    if (!image || !image->modelPtr || !(type=image->modelPtr->typePtr)
 +            || type->createProc!=tkPhotoImageType.createProc
-+            || type->getProc!=tkPhotoImageType.getProc) return 0;
++            || type->getProc!=tkPhotoImageType.getProc
++            || type->displayProc!=tkPhotoImageType.displayProc) return 0;
 +    return Tk_PhotoGetImage((Tk_PhotoHandle)image->modelPtr->modelData,block);
 +}
 +#endif
@@ -413,8 +414,22 @@ index 90ec575..d60b66d 100644
      Tcl_SetObjResult(interp, TkNewWindowObj(textPtr->tkwin));
      return TCL_OK;
  }
+diff --git a/generic/tkText.h b/generic/tkText.h
+index 9898462..44edf0a 100644
+--- a/generic/tkText.h
++++ b/generic/tkText.h
+@@ -1162,6 +1162,9 @@ MODULE_SCOPE void	TkTextWinFreeClient(Tcl_HashEntry *hPtr,
+ MODULE_SCOPE void       TkTextRunAfterSyncCmd(ClientData clientData);
+ MODULE_SCOPE int        TkTextIndexAdjustToStartEnd(TkText *textPtr,
+ 			    TkTextIndex *indexPtr, int err);
++#ifdef _WIN32
++MODULE_SCOPE int TkTextNativePhotoChunk(TkTextDispChunk *chunk);
++#endif
+ #endif /* _TKTEXT */
+ 
+ /*
 diff --git a/generic/tkTextDisp.c b/generic/tkTextDisp.c
-index a02544d..1e95baa 100644
+index a02544d..9894e3a 100644
 --- a/generic/tkTextDisp.c
 +++ b/generic/tkTextDisp.c
 @@ -15,6 +15,10 @@
@@ -428,10 +443,76 @@ index a02544d..1e95baa 100644
  
  #ifdef _WIN32
  #include "tkWinInt.h"
-@@ -4159,9 +4163,19 @@ TkTextUpdateOneLine(
-  *----------------------------------------------------------------------
+@@ -2541,6 +2545,12 @@ DisplayDLine(
+ 	 * in an area, but potentially many elide ones.
+ 	 */
+ 
++#ifdef _WIN32
++        /* Child HWNDs paint separately. Mapping or moving an embedded window
++         * here could invoke <Map> bindings inside a Windows paint message. */
++        if (chunkPtr->displayProc == TkTextEmbWinDisplayProc
++                && TkWinNativeCanPaint(textPtr->tkwin)) continue;
++#endif
+ 	if (chunkPtr->displayProc != NULL) {
+ 	    int x = chunkPtr->x + dInfoPtr->x - dInfoPtr->curXPixelOffset;
+ 
+@@ -4160,15 +4170,77 @@ TkTextUpdateOneLine(
   */
  
+ static void
+-DisplayText(
+-    ClientData clientData)	/* Information about widget. */
++DisplayTextBorders(TkText *textPtr)
++{
++    int borders;
++	Tk_Draw3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
++		textPtr->border, textPtr->highlightWidth,
++		textPtr->highlightWidth,
++		Tk_Width(textPtr->tkwin) - 2*textPtr->highlightWidth,
++		Tk_Height(textPtr->tkwin) - 2*textPtr->highlightWidth,
++		textPtr->borderWidth, textPtr->relief);
++	if (textPtr->highlightWidth != 0) {
++	    GC fgGC, bgGC;
++
++	    bgGC = Tk_GCForColor(textPtr->highlightBgColorPtr,
++		    Tk_WindowId(textPtr->tkwin));
++	    if (textPtr->flags & GOT_FOCUS) {
++		fgGC = Tk_GCForColor(textPtr->highlightColorPtr,
++			Tk_WindowId(textPtr->tkwin));
++		TkpDrawHighlightBorder(textPtr->tkwin, fgGC, bgGC,
++			textPtr->highlightWidth, Tk_WindowId(textPtr->tkwin));
++	    } else {
++		TkpDrawHighlightBorder(textPtr->tkwin, bgGC, bgGC,
++			textPtr->highlightWidth, Tk_WindowId(textPtr->tkwin));
++	    }
++	}
++	borders = textPtr->borderWidth + textPtr->highlightWidth;
++	if (textPtr->padY > 0) {
++	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
++		    textPtr->border, borders, borders,
++		    Tk_Width(textPtr->tkwin) - 2*borders, textPtr->padY,
++		    0, TK_RELIEF_FLAT);
++	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
++		    textPtr->border, borders,
++		    Tk_Height(textPtr->tkwin) - borders - textPtr->padY,
++		    Tk_Width(textPtr->tkwin) - 2*borders,
++		    textPtr->padY, 0, TK_RELIEF_FLAT);
++	}
++	if (textPtr->padX > 0) {
++	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
++		    textPtr->border, borders, borders + textPtr->padY,
++		    textPtr->padX,
++		    Tk_Height(textPtr->tkwin) - 2*borders -2*textPtr->padY,
++		    0, TK_RELIEF_FLAT);
++	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
++		    textPtr->border,
++		    Tk_Width(textPtr->tkwin) - borders - textPtr->padX,
++		    borders + textPtr->padY, textPtr->padX,
++		    Tk_Height(textPtr->tkwin) - 2*borders -2*textPtr->padY,
++		    0, TK_RELIEF_FLAT);
++	}
++}
++
 +static void DisplayTextCore(ClientData record, int nativePaint);
 +static void DisplayText(ClientData record) {
 +#ifdef _WIN32
@@ -442,15 +523,21 @@ index a02544d..1e95baa 100644
 +    TkWinNativeEnd(TKN_TEXT_DRAW,start);
 +#endif
 +}
- static void
--DisplayText(
--    ClientData clientData)	/* Information about widget. */
++static void
 +DisplayTextCore(
 +    ClientData clientData, int nativePaint)	/* Information about widget. */
  {
      TkText *textPtr = (TkText *)clientData;
      TextDInfo *dInfoPtr = textPtr->dInfoPtr;
-@@ -4205,7 +4219,15 @@ DisplayText(
+     DLine *dlPtr;
+     DLine *prevPtr;
+     Pixmap pixmap;
+-    int maxHeight, borders;
++    int maxHeight;
+     int bottomY = 0;		/* Initialization needed only to stop compiler
+ 				 * warnings. */
+     Tcl_Interp *interp;
+@@ -4205,7 +4277,15 @@ DisplayText(
  	CLEAR("tk_textRelayout");
      }
  
@@ -467,7 +554,61 @@ index a02544d..1e95baa 100644
  	    || (dInfoPtr->maxY <= dInfoPtr->y)) {
  	UpdateDisplayInfo(textPtr);
  	dInfoPtr->flags &= ~REDRAW_PENDING;
-@@ -4630,6 +4652,18 @@ DisplayText(
+@@ -4398,52 +4478,7 @@ DisplayText(
+ 	    goto end;
+ 	}
+ 
+-	Tk_Draw3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
+-		textPtr->border, textPtr->highlightWidth,
+-		textPtr->highlightWidth,
+-		Tk_Width(textPtr->tkwin) - 2*textPtr->highlightWidth,
+-		Tk_Height(textPtr->tkwin) - 2*textPtr->highlightWidth,
+-		textPtr->borderWidth, textPtr->relief);
+-	if (textPtr->highlightWidth != 0) {
+-	    GC fgGC, bgGC;
+-
+-	    bgGC = Tk_GCForColor(textPtr->highlightBgColorPtr,
+-		    Tk_WindowId(textPtr->tkwin));
+-	    if (textPtr->flags & GOT_FOCUS) {
+-		fgGC = Tk_GCForColor(textPtr->highlightColorPtr,
+-			Tk_WindowId(textPtr->tkwin));
+-		TkpDrawHighlightBorder(textPtr->tkwin, fgGC, bgGC,
+-			textPtr->highlightWidth, Tk_WindowId(textPtr->tkwin));
+-	    } else {
+-		TkpDrawHighlightBorder(textPtr->tkwin, bgGC, bgGC,
+-			textPtr->highlightWidth, Tk_WindowId(textPtr->tkwin));
+-	    }
+-	}
+-	borders = textPtr->borderWidth + textPtr->highlightWidth;
+-	if (textPtr->padY > 0) {
+-	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
+-		    textPtr->border, borders, borders,
+-		    Tk_Width(textPtr->tkwin) - 2*borders, textPtr->padY,
+-		    0, TK_RELIEF_FLAT);
+-	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
+-		    textPtr->border, borders,
+-		    Tk_Height(textPtr->tkwin) - borders - textPtr->padY,
+-		    Tk_Width(textPtr->tkwin) - 2*borders,
+-		    textPtr->padY, 0, TK_RELIEF_FLAT);
+-	}
+-	if (textPtr->padX > 0) {
+-	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
+-		    textPtr->border, borders, borders + textPtr->padY,
+-		    textPtr->padX,
+-		    Tk_Height(textPtr->tkwin) - 2*borders -2*textPtr->padY,
+-		    0, TK_RELIEF_FLAT);
+-	    Tk_Fill3DRectangle(textPtr->tkwin, Tk_WindowId(textPtr->tkwin),
+-		    textPtr->border,
+-		    Tk_Width(textPtr->tkwin) - borders - textPtr->padX,
+-		    borders + textPtr->padY, textPtr->padX,
+-		    Tk_Height(textPtr->tkwin) - 2*borders -2*textPtr->padY,
+-		    0, TK_RELIEF_FLAT);
+-	}
++	DisplayTextBorders(textPtr);
+ 	dInfoPtr->flags &= ~REDRAW_BORDERS;
+     }
+ 
+@@ -4630,6 +4665,18 @@ DisplayText(
       */
  
    doScrollbars:
@@ -486,23 +627,113 @@ index a02544d..1e95baa 100644
      if (textPtr->flags & UPDATE_SCROLLBARS) {
  	textPtr->flags &= ~UPDATE_SCROLLBARS;
  	if (textPtr->yScrollCmd != NULL) {
-@@ -9106,3 +9140,18 @@ RemoveFromBaseChunk(
+@@ -9106,3 +9153,77 @@ RemoveFromBaseChunk(
   * fill-column: 78
   * End:
   */
 +
 +#ifdef _WIN32
-+/* Only native character drawing is allowed here. User scripts, scrollbar
-+ * callbacks, embedded windows/images and repick bindings stay in the event loop. */
++/* A settled rich Text already has a display list. Render the live list
++ * directly into the paint DC, using Tk's own line buffer and clipping.
++ * No relayout, window creation, repick or Tcl callbacks. Leave all dirty
++ * flags and pending work untouched for the ordinary DisplayText pass. */
++static int
++PaintRichLines(TkText *text)
++{
++    TextDInfo *d = text->dInfoPtr;
++    DLine *line, *prev;
++    TkTextDispChunk *chunk;
++    Tk_Window w = text->tkwin;
++    Pixmap buffer;
++    int tallest = 0, bottom = d->y;
++#ifdef TK_NO_DOUBLE_BUFFERING
++    return 0;
++#endif
++    if ((d->flags & DINFO_OUT_OF_DATE) || d->dLinesInvalidated
++            || !d->dLinePtr || d->maxX <= d->x || d->maxY <= d->y
++            || d->maxX > Tk_Width(w) || d->maxY > Tk_Height(w)
++            || !TkWinNativeVisible(w)) return 0;
++    for (line = d->dLinePtr; line && line->y < d->maxY; line = line->nextPtr) {
++        for (chunk = line->chunkPtr; chunk; chunk = chunk->nextPtr) {
++            if (chunk->displayProc && chunk->displayProc != CharDisplayProc
++                    && chunk->displayProc != TkTextInsertDisplayProc
++                    && chunk->displayProc != TkTextEmbWinDisplayProc
++                    && !TkTextNativePhotoChunk(chunk)) return 0;
++        }
++        if (line->height > tallest) tallest = line->height;
++    }
++    if (tallest <= 0) return 0;
++    if (tallest > d->maxY + d->topPixelOffset) {
++        tallest = d->maxY + d->topPixelOffset;
++    }
++    buffer = Tk_GetPixmap(Tk_Display(w), Tk_WindowId(w), Tk_Width(w),
++            tallest, Tk_Depth(w));
++    if (buffer == None) return 0;
++    DisplayTextBorders(text);
++    for (prev = NULL, line = d->dLinePtr; line && line->y < d->maxY;
++            prev = line, line = line->nextPtr) {
++        bottom = line->y + line->height;
++        if (bottom > d->y && line->height > 0) {
++            DisplayDLine(text, line, prev, buffer);
++        }
++    }
++    Tk_FreePixmap(Tk_Display(w), buffer);
++    if (bottom < d->maxY) {
++        Tk_Fill3DRectangle(w, Tk_WindowId(w), text->border,
++                d->x, bottom, d->maxX - d->x, d->maxY - bottom, 0, TK_RELIEF_FLAT);
++    }
++    return 1;
++}
++
 +void TkTextNativePaint(ClientData record) {
 +    TkText *text=record;TextDInfo *display=text->dInfoPtr;int repick;
 +    if (!text->tkwin || (text->flags & DESTROYED)
-+            || text->afterSyncCmd || text->sharedTextPtr->windowTable.numEntries
-+            || text->sharedTextPtr->imageTable.numEntries) {TkWinNativePaintSkipped();return;}
++            || text->afterSyncCmd) {TkWinNativePaintSkipped();return;}
++    if (text->sharedTextPtr->windowTable.numEntries
++            || text->sharedTextPtr->imageTable.numEntries) {
++        if (PaintRichLines(text)) {
++            TkWinNativeCount(TKN_RICH);
++        } else {
++            TkWinNativeCount(TKN_RICH_SKIP);
++            TkWinNativePaintSkipped();
++        }
++        return;
++    }
 +    repick=display->flags & REPICK_NEEDED;display->flags &= ~REPICK_NEEDED;
 +    TkTextRedrawRegion(text,0,0,Tk_Width(text->tkwin),Tk_Height(text->tkwin));
 +    Tcl_CancelIdleCall(DisplayText,text);DisplayTextCore(text, 1);
 +    if (repick && text->tkwin && !(text->flags & DESTROYED)) TkTextEventuallyRepick(text);
++}
++#endif
+diff --git a/generic/tkTextImage.c b/generic/tkTextImage.c
+index 776eb04..fd8321d 100644
+--- a/generic/tkTextImage.c
++++ b/generic/tkTextImage.c
+@@ -12,6 +12,10 @@
+ 
+ #include "tkPort.h"
+ #include "tkText.h"
++#ifdef _WIN32
++#include "tkWinInt.h"
++#include "tkWinNative.h"
++#endif
+ 
+ /*
+  * Macro that determines the size of an embedded image segment:
+@@ -864,3 +868,15 @@ EmbImageProc(
+  * fill-column: 78
+  * End:
+  */
++
++#ifdef _WIN32
++int
++TkTextNativePhotoChunk(TkTextDispChunk *chunk)
++{
++    TkTextSegment *seg;
++    Tk_PhotoImageBlock block;
++    if (chunk->displayProc != EmbImageDisplayProc) return 0;
++    seg = (TkTextSegment *)chunk->clientData;
++    return seg && TkWinNativePhotoBlock(seg->body.ei.image, &block);
 +}
 +#endif
 diff --git a/generic/tkWindow.c b/generic/tkWindow.c
@@ -774,7 +1005,7 @@ index 3aaada8..26f84ba 100644
  MODULE_SCOPE const char *Ttk_ElementClassName(Ttk_ElementClass *);
  
 diff --git a/generic/ttk/ttkWidget.c b/generic/ttk/ttkWidget.c
-index f5bfb4d..162d5cf 100644
+index f5bfb4d..8c53747 100644
 --- a/generic/ttk/ttkWidget.c
 +++ b/generic/ttk/ttkWidget.c
 @@ -7,6 +7,23 @@
@@ -919,21 +1150,36 @@ index f5bfb4d..162d5cf 100644
      corePtr->widgetSpec->cleanupProc(corePtr);
  
      Tk_FreeConfigOptions(
-@@ -263,11 +349,11 @@ static void CoreEventProc(ClientData clientData, XEvent *eventPtr)
+@@ -263,11 +349,26 @@ static void CoreEventProc(ClientData clientData, XEvent *eventPtr)
      switch (eventPtr->type)
      {
  	case ConfigureNotify :
 -	    TtkRedisplayWidget(corePtr);
++#if defined(_WIN32) && !defined(TK_NO_DOUBLE_BUFFERING)
++            if (corePtr->backing && corePtr->backingWidth == Tk_Width(corePtr->tkwin)
++                    && corePtr->backingHeight == Tk_Height(corePtr->tkwin)) {
++                /* Translation preserves the local drawing coordinates.
++                 * Layout still runs and semantic changes still mark dirty. */
++                ScheduleDisplay(corePtr);
++                break;
++            }
++#endif
 +            TtkRedisplayWidget(corePtr);
  	    break;
  	case Expose :
  	    if (eventPtr->xexpose.count == 0) {
 -		TtkRedisplayWidget(corePtr);
++#ifdef _WIN32
++                if (!eventPtr->xexpose.send_event &&
++                        TkWinNativeExposeDone(corePtr->tkwin, eventPtr->xexpose.serial)) {
++                    break;
++                }
++#endif
 +                ScheduleDisplay(corePtr);
  	    }
  	    break;
  	case DestroyNotify :
-@@ -432,6 +518,9 @@ int TtkWidgetConstructorObjCmd(
+@@ -432,6 +533,9 @@ int TtkWidgetConstructorObjCmd(
  
      SizeChanged(corePtr);
      Tk_MakeWindowExist(tkwin);
@@ -968,7 +1214,7 @@ index 6cd691b..eebaa23 100644
  } WidgetCore;
  
 diff --git a/win/makefile.vc b/win/makefile.vc
-index ee14935..8384a1c 100644
+index e49f1bd..5b078e2 100644
 --- a/win/makefile.vc
 +++ b/win/makefile.vc
 @@ -145,6 +145,7 @@ XLIBOBJS = \
@@ -1223,6 +1469,332 @@ index 854d62f..b2be053 100644
      return TCL_OK;
  }
  
+diff --git a/win/tkWinNative.c b/win/tkWinNative.c
+new file mode 100644
+index 0000000..d069593
+--- /dev/null
++++ b/win/tkWinNative.c
+@@ -0,0 +1,269 @@
++/* Source-level Windows rendering optimizations. No detours, screenshots,
++ * timed covers, background repaint substitute or fixed structure offsets. */
++#include "tkWinInt.h"
++#include "tkWinNative.h"
++#include <stdlib.h>
++/* Used only between an iconic state and its first synchronous paint.
++ * This flag is private to the Win32 transition code. */
++#define TK_WIN_RESTORE_DWM 0x4000000
++#define NATIVE_DWMWA_CLOAK 13
++#define NATIVE_DWMWA_CLOAKED 14
++typedef HRESULT (WINAPI *NativeDwmGet)(HWND, DWORD, PVOID, DWORD);
++typedef HRESULT (WINAPI *NativeDwmSet)(HWND, DWORD, LPCVOID, DWORD);
++#ifndef WS_EX_COMPOSITED
++#define WS_EX_COMPOSITED 0x02000000L
++#endif
++typedef struct {
++    Tcl_IdleProc *proc;
++    ClientData record;
++    unsigned long paintedSerial;
++    int hasSerial;
++} NativePainter;
++typedef struct {
++    int initialized,profile,iconifyDepth,restoreDepth,painting,didPaint;
++    unsigned features,imageEpoch,imageRevision;
++    Tcl_WideInt count[TKN_COUNT],ticks[TKN_COUNT];
++    Tcl_HashTable painters;
++    HWND paintWindow;HDC paintDC;
++    struct {TkWinDCState *state;int saved;} borrowed[32];
++    int borrowedCount;
++    HMODULE dwm;
++    NativeDwmGet dwmGet;
++    NativeDwmSet dwmSet;
++    unsigned staged, presented;
++} NativeData;
++static Tcl_ThreadDataKey nativeKey;
++static void NativeThreadExit(ClientData record) {
++    NativeData *data=record;Tcl_HashSearch search;Tcl_HashEntry *entry;
++    for(entry=Tcl_FirstHashEntry(&data->painters,&search);entry;entry=Tcl_NextHashEntry(&search)) ckfree(Tcl_GetHashValue(entry));
++    if (data->dwm) FreeLibrary(data->dwm);
++    Tcl_DeleteHashTable(&data->painters);
++}
++static NativeData *Data(void) {
++    NativeData *data=Tcl_GetThreadData(&nativeKey,sizeof(NativeData));
++    if (!data->initialized) {
++        const char *features=getenv("TK_NATIVE_FEATURES"),*profile=getenv("TK_NATIVE_PROFILE");
++        data->features=(features ? (unsigned)strtoul(features,NULL,0) : TK_NATIVE_DEFAULT)&TK_NATIVE_SUPPORTED;
++        data->profile=profile && atoi(profile);data->initialized=1;
++        Tcl_InitHashTable(&data->painters,TCL_ONE_WORD_KEYS);Tcl_CreateThreadExitHandler(NativeThreadExit,data);
++    }
++    return data;
++}
++int TkWinNativeEnabled(unsigned flag) { return (Data()->features & flag) != 0; }
++int TkWinNativeIconifyDepth(int delta) { NativeData *data=Data();data->iconifyDepth+=delta;return data->iconifyDepth; }
++int TkWinNativeRestoreDepth(int delta) { NativeData *data=Data();data->restoreDepth+=delta;return data->restoreDepth; }
++unsigned TkWinNativeNextImageRevision(void) { return ++Data()->imageRevision; }
++unsigned TkWinNativeImageEpoch(int changed) {
++    NativeData *data=Data();if (changed) data->imageEpoch++;return data->imageEpoch;
++}
++void TkWinNativeCount(int counter) { Data()->count[counter]++; }
++Tcl_WideInt TkWinNativeStart(void) {
++    LARGE_INTEGER now;
++    if (!Data()->profile) return 0;
++    QueryPerformanceCounter(&now); return now.QuadPart;
++}
++void TkWinNativeEnd(int counter, Tcl_WideInt start) {
++    LARGE_INTEGER now;
++    if (!start) return;
++    QueryPerformanceCounter(&now); Data()->ticks[counter] += now.QuadPart-start;
++}
++static int StatsCmd(ClientData unused,Tcl_Interp *interp,int objc,Tcl_Obj *const objv[]) {
++    static const char *names[]={"widget_draw","cache_hit","cache_miss","direct_frame","move","empty_copy","paint","erase","paint_service_none","measure","measure_hit","synchronous_actual_paint","image_draw","image_hit","geometrically_culled","drawable_dc_get","drawable_dc_release","copy_area","pixmap_allocate","text_display","label_button_display","canvas_display","frame_display","rich_text_paint","rich_text_deferred"};
++    NativeData *data=Data();LARGE_INTEGER hz;Tcl_Obj *result;int i;
++    if (objc==2 && !strcmp(Tcl_GetString(objv[1]),"reset")) {memset(data->count,0,sizeof(data->count));memset(data->ticks,0,sizeof(data->ticks));data->staged=data->presented=0;}
++    else if(objc!=1) {Tcl_WrongNumArgs(interp,1,objv,"?reset?");return TCL_ERROR;}
++    QueryPerformanceFrequency(&hz);result=Tcl_NewDictObj();
++    Tcl_DictObjPut(interp,result,Tcl_NewStringObj("features",-1),Tcl_NewIntObj(data->features));
++    Tcl_DictObjPut(interp,result,Tcl_NewStringObj("restore_staged",-1),Tcl_NewWideIntObj(data->staged));
++    Tcl_DictObjPut(interp,result,Tcl_NewStringObj("restore_presented",-1),Tcl_NewWideIntObj(data->presented));
++    Tcl_DictObjPut(interp,result,Tcl_NewStringObj("iconify_depth",-1),Tcl_NewIntObj(data->iconifyDepth));
++    for(i=0;i<TKN_COUNT;i++) {
++        Tcl_Obj *value=Tcl_NewListObj(0,NULL);
++        Tcl_ListObjAppendElement(interp,value,Tcl_NewWideIntObj(data->count[i]));
++        Tcl_ListObjAppendElement(interp,value,Tcl_NewDoubleObj(data->ticks[i]*1000.0/hz.QuadPart));
++        Tcl_DictObjPut(interp,result,Tcl_NewStringObj(names[i],-1),value);
++    }
++    Tcl_SetObjResult(interp,result);return TCL_OK;
++}
++void TkWinNativeInit(Tcl_Interp *interp) {
++    if (!Tcl_FindNamespace(interp,"::tk",NULL,TCL_GLOBAL_ONLY)) Tcl_CreateNamespace(interp,"::tk",NULL,NULL);
++    if (!Tcl_FindNamespace(interp,"::tk::native",NULL,TCL_GLOBAL_ONLY)) Tcl_CreateNamespace(interp,"::tk::native",NULL,NULL);
++    Tcl_CreateObjCommand(interp,"::tk::native::stats",StatsCmd,NULL,NULL);
++}
++static void Uncovered(HWND parent, const RECT *old, const RECT *now) {
++    RECT part; LONG l=max(old->left,now->left),r=min(old->right,now->right);
++    LONG t=max(old->top,now->top),b=min(old->bottom,now->bottom);
++    if (l>=r || t>=b) {RedrawWindow(parent,old,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return;}
++    if (old->top<t) {part=*old;part.bottom=t;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
++    if (b<old->bottom) {part=*old;part.top=b;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
++    if (old->left<l) {part=*old;part.top=t;part.bottom=b;part.right=l;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
++    if (r<old->right) {part=*old;part.top=t;part.bottom=b;part.left=r;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
++}
++int TkWinNativeMove(HWND hwnd, int x, int y, int width, int height) {
++    HWND parent=(GetWindowLongPtrW(hwnd,GWL_STYLE)&WS_CHILD) ? GetParent(hwnd) : GetDesktopWindow();RECT old,now,strip;int result;
++    LONG ow,oh,nw,nh;Tcl_WideInt start=TkWinNativeStart();
++    TkWinNativeCount(TKN_MOVE);
++    if (!TkWinNativeEnabled(TK_NATIVE_GEOMETRY) || !parent || !GetWindowRect(hwnd,&old)) {
++        result=MoveWindow(hwnd,x,y,width,height,TRUE);TkWinNativeEnd(TKN_MOVE,start);return result;
++    }
++    MapWindowPoints(NULL,parent,(POINT*)&old,2);
++    result=MoveWindow(hwnd,x,y,width,height,FALSE);
++    if (result && GetWindowRect(hwnd,&now)) {
++        MapWindowPoints(NULL,parent,(POINT*)&now,2);Uncovered(parent,&old,&now);
++        ow=old.right-old.left;oh=old.bottom-old.top;nw=now.right-now.left;nh=now.bottom-now.top;
++        if (old.left==now.left && old.top==now.top) {
++            RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_NOCHILDREN);
++            if (nw>ow) {SetRect(&strip,max(0,ow),0,nw,nh);RedrawWindow(hwnd,&strip,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
++            if (nh>oh && min(ow,nw)>0) {SetRect(&strip,0,max(0,oh),min(ow,nw),nh);RedrawWindow(hwnd,&strip,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
++        } else RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_ALLCHILDREN);
++    } else if (result) RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
++    TkWinNativeEnd(TKN_MOVE,start);return result;
++}
++void TkWinNativeRegisterPaint(Tk_Window window,Tcl_IdleProc *proc,ClientData record) {
++    NativeData *data=Data();int isNew;Tcl_HashEntry *entry=Tcl_CreateHashEntry(&data->painters,(char*)window,&isNew);
++    NativePainter *painter=isNew ? ckalloc(sizeof(NativePainter)) : Tcl_GetHashValue(entry);
++    painter->proc=proc;painter->record=record;painter->hasSerial=0;
++    Tcl_SetHashValue(entry,painter);
++}
++/* Preserve Expose for user bindings. A ttk widget need not blit the
++ * very same paint twice. Only the exact Win32 event just drawn qualifies.
++ * Do not cancel pending semantic updates or change event fields. */
++void TkWinNativeExpose(TkWindow *win, unsigned long serial) {
++    Tcl_HashEntry *entry = Tcl_FindHashEntry(&Data()->painters, (char *) win);
++    if (entry) {
++        NativePainter *p = Tcl_GetHashValue(entry);
++        p->paintedSerial = serial;
++        p->hasSerial = 1;
++    }
++}
++int TkWinNativeExposeDone(Tk_Window win, unsigned long serial) {
++    Tcl_HashEntry *entry = Tcl_FindHashEntry(&Data()->painters, (char *) win);
++    if (entry) {
++        NativePainter *p = Tcl_GetHashValue(entry);
++        if (p->hasSerial && p->paintedSerial == serial) {
++            p->hasSerial = 0;
++            return 1;
++        }
++    }
++    return 0;
++}
++/* Keep a minimized window out of composition until its child paint pass
++ * finishes. Use the top-level wrapper, never an embedded Canvas/Frame.
++ * Respect application and shell-owned cloaks. No timer or snapshot. */
++static void StageRestore(TkWindow *window, HWND client) {
++    NativeData *data = Data();
++    HWND wrapper = GetParent(client);
++    DWORD cloaked = 0;
++    BOOL on = TRUE;
++    if (!(window->flags & TK_TOP_HIERARCHY) || (window->flags & TK_EMBEDDED)
++            || !wrapper || !IsIconic(wrapper)) return;
++    if (!data->dwm && GetModuleHandleExW(0, L"dwmapi.dll", &data->dwm)) {
++        data->dwmGet = (NativeDwmGet)GetProcAddress(data->dwm, "DwmGetWindowAttribute");
++        data->dwmSet = (NativeDwmSet)GetProcAddress(data->dwm, "DwmSetWindowAttribute");
++    }
++    if (data->dwmGet && data->dwmSet
++            && SUCCEEDED(data->dwmGet(wrapper, NATIVE_DWMWA_CLOAKED,
++                    &cloaked, sizeof(cloaked))) && !cloaked
++            && SUCCEEDED(data->dwmSet(wrapper, NATIVE_DWMWA_CLOAK, &on, sizeof(on)))) {
++        window->flags |= TK_WIN_RESTORE_DWM;
++        data->staged++;
++    }
++}
++
++static void EndRestorePaint(ClientData record) {
++    TkWindow *window=record;
++    if ((window->flags & TK_WIN_RESTORE_COMPOSITED) && !(window->flags & TK_ALREADY_DEAD) && window->window!=None) {
++        HWND hwnd=Tk_GetHWND(window->window);
++        SetWindowLongPtrW(hwnd,GWL_EXSTYLE,GetWindowLongPtrW(hwnd,GWL_EXSTYLE)&~WS_EX_COMPOSITED);
++    }
++    if (window->flags & TK_WIN_RESTORE_DWM) {
++        NativeData *data = Data();
++        BOOL off = FALSE;
++        window->flags &= ~TK_WIN_RESTORE_DWM;
++        if (window->window != None) {
++            HWND wrapper = GetParent(Tk_GetHWND(window->window));
++            if (wrapper && SUCCEEDED(data->dwmSet(wrapper, NATIVE_DWMWA_CLOAK, &off, sizeof(off)))) {
++                data->presented++;
++            }
++        }
++    }
++    window->flags &= ~(TK_WIN_RESTORE_PAINT|TK_WIN_RESTORE_CLEAR_PENDING|TK_WIN_RESTORE_COMPOSITED);Tcl_Release(window);
++}
++static void BeginTransitionPaint(TkWindow *window, int composite) {
++    if (!TkWinNativeEnabled(TK_NATIVE_SYNC_PAINT) || (window->flags & TK_WIN_RESTORE_PAINT)) return;
++    window->flags |= TK_WIN_RESTORE_PAINT;Tcl_Preserve(window);
++    if (composite && TkWinNativeEnabled(TK_NATIVE_RESTORE_COMPOSITE) && window->window!=None) {
++        HWND hwnd=Tk_GetHWND(window->window);LONG_PTR style=GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
++        ULONG_PTR cls=GetClassLongPtrW(hwnd,GCL_STYLE);
++        StageRestore(window, hwnd);
++        if (!(style & WS_EX_COMPOSITED) && !(cls & (CS_OWNDC|CS_CLASSDC|CS_PARENTDC))) {
++            SetWindowLongPtrW(hwnd,GWL_EXSTYLE,style|WS_EX_COMPOSITED);window->flags |= TK_WIN_RESTORE_COMPOSITED;
++        }
++    }
++}
++void TkWinNativeBeginRestorePaint(TkWindow *window) { BeginTransitionPaint(window, 1); }
++void TkWinNativeBeginZoomPaint(TkWindow *window) { BeginTransitionPaint(window, 0); }
++void TkWinNativeFinishRestorePaint(TkWindow *window) {
++    if (!window || !(window->flags & TK_WIN_RESTORE_PAINT) || (window->flags & TK_WIN_RESTORE_CLEAR_PENDING)) return;
++    window->flags |= TK_WIN_RESTORE_CLEAR_PENDING;
++    Tcl_DoWhenIdle(EndRestorePaint,window);
++}
++void TkWinNativePaintSkipped(void) { Data()->didPaint=0; }
++void TkWinNativeUnregisterPaint(Tk_Window window) {
++    NativeData *data=Data();Tcl_HashEntry *entry=Tcl_FindHashEntry(&data->painters,(char*)window);
++    if (entry) {ckfree(Tcl_GetHashValue(entry));Tcl_DeleteHashEntry(entry);}
++    if (((TkWindow*)window)->flags & TK_WIN_RESTORE_PAINT) {
++        Tcl_CancelIdleCall(EndRestorePaint,window);EndRestorePaint(window);
++    }
++}
++int TkWinNativeCanPaint(Tk_Window window) {
++    TkWindow *win=(TkWindow*)window;
++    return Data()->painting && win && !(win->flags & TK_ALREADY_DEAD);
++}
++int TkWinNativeVisible(Tk_Window token) {
++    TkWindow *window=(TkWindow*)token;Tcl_WideInt l=0,t=0,r=Tk_Width(token),b=Tk_Height(token);
++    if (!TkWinNativeEnabled(TK_NATIVE_CULL)) return 1;
++    while (window && !(window->flags & TK_TOP_HIERARCHY)) {
++        if (window->flags & (TK_EMBEDDED|TK_CONTAINER) || window->changes.border_width) return 1;
++        l+=window->changes.x;r+=window->changes.x;t+=window->changes.y;b+=window->changes.y;
++        window=window->parentPtr;if (!window) return 1;
++        l=max(l,0);t=max(t,0);r=min(r,window->changes.width);b=min(b,window->changes.height);
++        if (l>=r || t>=b) {TkWinNativeCount(TKN_CULLED);return 0;}
++    }
++    return 1;
++}
++HDC TkWinNativeBorrowDC(HWND hwnd,TkWinDCState *state) {
++    NativeData *data=Data();int saved;
++    if (!data->painting || data->paintWindow!=hwnd || !data->paintDC || data->borrowedCount==32) return NULL;
++    saved=SaveDC(data->paintDC);if (!saved) return NULL;
++    data->borrowed[data->borrowedCount].state=state;data->borrowed[data->borrowedCount].saved=saved;data->borrowedCount++;
++    return data->paintDC;
++}
++int TkWinNativeReleaseBorrowedDC(HDC dc,TkWinDCState *state) {
++    NativeData *data=Data();int n=data->borrowedCount;
++    if (n && dc==data->paintDC && data->borrowed[n-1].state==state) {
++        RestoreDC(dc,data->borrowed[n-1].saved);data->borrowedCount--;return 1;
++    }
++    return 0;
++}
++int TkWinNativePaint(HWND hwnd,HDC paintDC) {
++    NativeData *data=Data();TkWindow *window=(TkWindow*)Tk_HWNDToWindow(hwnd);Tcl_HashEntry *entry;
++    NativePainter *painter;Tcl_IdleProc *proc;ClientData record;TkWindow *ancestor;int restoring=0,explicitRestore=0,painted;
++    if (!(data->features & TK_NATIVE_SYNC_PAINT) || data->painting || !window
++            || (window->flags & TK_ALREADY_DEAD) || !paintDC) return 0;
++    for (ancestor=window;ancestor;ancestor=ancestor->parentPtr) {
++        if (ancestor->flags & (TK_WIN_ICONIC_PRESERVED|TK_WIN_RESTORE_PAINT)) restoring=1;
++        if (ancestor->flags & TK_WIN_RESTORE_PAINT) explicitRestore=1;
++        if (ancestor->flags & TK_TOP_HIERARCHY) break;
++    }
++    if (!restoring || (IsIconic(GetAncestor(hwnd,GA_ROOT)) && !explicitRestore)) return 0;
++    entry=Tcl_FindHashEntry(&data->painters,(char*)window);if (!entry) return 0;
++    painter=Tcl_GetHashValue(entry);proc=painter->proc;record=painter->record;
++    Tcl_Preserve(window);Tcl_Preserve(record);data->painting=1;data->didPaint=1;data->paintWindow=hwnd;data->paintDC=paintDC;
++    Tcl_CancelIdleCall(proc,record);proc(record);
++    painted=data->didPaint;data->painting=0;
++    while (data->borrowedCount) {data->borrowedCount--;RestoreDC(paintDC,data->borrowed[data->borrowedCount].saved);}
++    data->paintWindow=NULL;data->paintDC=NULL;
++    if (painted) data->count[TKN_SYNC_PAINT]++;
++    Tcl_Release(record);Tcl_Release(window);return painted;
++}
+diff --git a/win/tkWinNative.h b/win/tkWinNative.h
+new file mode 100644
+index 0000000..58189f6
+--- /dev/null
++++ b/win/tkWinNative.h
+@@ -0,0 +1,45 @@
++/* Internal source-level optimizations. No exported ABI or runtime patching. */
++#ifndef TK_WIN_NATIVE_OPT_H
++#define TK_WIN_NATIVE_OPT_H
++#define TK_NATIVE_SUPPORTED 12239
++#define TK_NATIVE_DEFAULT 12239
++#define TK_NATIVE_RESTORE_COMPOSITE 8192
++#define TK_NATIVE_GEOMETRY 1
++#define TK_NATIVE_CACHE 2
++#define TK_NATIVE_FRAME 4
++#define TK_NATIVE_EMPTY_COPY 8
++#define TK_NATIVE_MEASURE 64
++#define TK_NATIVE_ICONIFY 128
++#define TK_NATIVE_CLOSE 256
++#define TK_NATIVE_IMAGE 512
++#define TK_NATIVE_SYNC_PAINT 1024
++#define TK_NATIVE_CULL 2048
++enum { TKN_WIDGET,TKN_CACHE_HIT,TKN_CACHE_MISS,TKN_DIRECT_FRAME,TKN_MOVE,TKN_EMPTY_COPY,TKN_PAINT,TKN_ERASE,TKN_SERVICE_NONE,TKN_MEASURE,TKN_MEASURE_HIT,TKN_SYNC_PAINT,TKN_IMAGE,TKN_IMAGE_HIT,TKN_CULLED,TKN_GETDC,TKN_RELEASEDC,TKN_COPY,TKN_PIXMAP,TKN_TEXT_DRAW,TKN_LABEL_DRAW,TKN_CANVAS_DRAW,TKN_FRAME_DRAW,TKN_RICH,TKN_RICH_SKIP,TKN_COUNT };
++MODULE_SCOPE int TkWinNativeEnabled(unsigned flag);
++MODULE_SCOPE void TkWinNativeCount(int counter);
++MODULE_SCOPE Tcl_WideInt TkWinNativeStart(void);
++MODULE_SCOPE void TkWinNativeEnd(int counter, Tcl_WideInt start);
++MODULE_SCOPE void TkWinNativeInit(Tcl_Interp *interp);
++MODULE_SCOPE int TkIsCanvasImageUser(Tk_ImageChangedProc *proc);
++MODULE_SCOPE unsigned TkWinNativeNextImageRevision(void);
++MODULE_SCOPE unsigned TkWinNativeImageRevision(Tk_Image token);
++MODULE_SCOPE unsigned TkWinNativeImageEpoch(int changed);
++MODULE_SCOPE int TkWinNativeMove(HWND hwnd, int x, int y, int w, int h);
++MODULE_SCOPE int TkWinNativeIconifyDepth(int delta);
++MODULE_SCOPE void TkWinNativeBeginDestroy(TkWindow *window);
++MODULE_SCOPE void TkWinNativeRegisterPaint(Tk_Window window,Tcl_IdleProc *proc,ClientData record);
++MODULE_SCOPE void TkWinNativeUnregisterPaint(Tk_Window window);
++MODULE_SCOPE int TkWinNativeCanPaint(Tk_Window window);
++MODULE_SCOPE int TkWinNativePaint(HWND hwnd,HDC paintDC);
++MODULE_SCOPE void TkWinNativeExpose(TkWindow *win, unsigned long serial);
++MODULE_SCOPE int TkWinNativeExposeDone(Tk_Window win, unsigned long serial);
++MODULE_SCOPE HDC TkWinNativeBorrowDC(HWND hwnd,TkWinDCState *state);
++MODULE_SCOPE int TkWinNativeReleaseBorrowedDC(HDC dc,TkWinDCState *state);
++MODULE_SCOPE void TkWinNativeBeginZoomPaint(TkWindow *window);
++MODULE_SCOPE void TkWinNativeBeginRestorePaint(TkWindow *window);
++MODULE_SCOPE void TkWinNativeFinishRestorePaint(TkWindow *window);
++MODULE_SCOPE int TkWinNativeRestoreDepth(int delta);
++MODULE_SCOPE void TkWinNativePaintSkipped(void);
++MODULE_SCOPE int TkWinNativePhotoBlock(Tk_Image image,Tk_PhotoImageBlock *block);
++MODULE_SCOPE int TkWinNativeVisible(Tk_Window window);
++#endif
 diff --git a/win/tkWinWindow.c b/win/tkWinWindow.c
 index 56fc87c..1c88a71 100644
 --- a/win/tkWinWindow.c
@@ -1503,7 +2075,7 @@ index d2602f7..05930f9 100644
 +        ShowWindow(window->wmInfoPtr->wrapper,SW_HIDE);
 +}
 diff --git a/win/tkWinX.c b/win/tkWinX.c
-index df8c004..e5863b4 100644
+index df8c004..4c120cb 100644
 --- a/win/tkWinX.c
 +++ b/win/tkWinX.c
 @@ -12,6 +12,7 @@
@@ -1514,7 +2086,15 @@ index df8c004..e5863b4 100644
  
  /*
   * The w32api 1.1 package (included in Mingw 1.1) does not define _WIN32_IE by
-@@ -788,11 +789,13 @@ TkWinChildProc(
+@@ -94,6 +95,7 @@ typedef struct {
+     DWORD hWheelTickPrev;	/* For high resolution wheels (horizontal). */
+     short vWheelAcc;		/* For high resolution wheels (vertical). */
+     short hWheelAcc;		/* For high resolution wheels (horizontal). */
++    HWND beginPaintWindow; /* Suppress nested erase only for this HWND. */
+ } ThreadSpecificData;
+ static Tcl_ThreadDataKey dataKey;
+ 
+@@ -788,11 +790,18 @@ TkWinChildProc(
  	break;
  
      case WM_CREATE:
@@ -1523,264 +2103,33 @@ index df8c004..e5863b4 100644
 -	result = 0;
 -	break;
 +        TkWinNativeCount(TKN_ERASE);
-+        result=TkWinNativePaint(hwnd,(HDC)wParam);break;
++        /* BeginPaint sends an erase request synchronously. The very next
++         * operation draws this same HWND into the same paint DC. */
++        result = ((ThreadSpecificData *) Tcl_GetThreadData(&dataKey,
++                sizeof(ThreadSpecificData)))->beginPaintWindow == hwnd
++                ? 0 : TkWinNativePaint(hwnd,(HDC)wParam);
++        break;
  
      case WM_PAINT:
 +        TkWinNativeCount(TKN_PAINT);
  	GenerateXEvent(hwnd, message, wParam, lParam);
  	result = DefWindowProcW(hwnd, message, wParam, lParam);
  	break;
-@@ -1032,6 +1035,8 @@ GenerateXEvent(
+@@ -1030,8 +1039,15 @@ GenerateXEvent(
+     case WM_PAINT: {
+ 	PAINTSTRUCT ps;
  
- 	event.x.type = Expose;
- 	BeginPaint(hwnd, &ps);
-+        TkWinNativePaint(hwnd,ps.hdc);
+-	event.x.type = Expose;
+-	BeginPaint(hwnd, &ps);
++        HWND previous = tsdPtr->beginPaintWindow;
++        event.x.type = Expose;
++        tsdPtr->beginPaintWindow = hwnd;
++        BeginPaint(hwnd, &ps);
++        tsdPtr->beginPaintWindow = previous;
++        if (TkWinNativePaint(hwnd,ps.hdc)) {
++            TkWinNativeExpose(winPtr, event.x.xany.serial);
++        }
 +        if (Tcl_GetServiceMode()==TCL_SERVICE_NONE) TkWinNativeCount(TKN_SERVICE_NONE);
  	event.x.xexpose.x = ps.rcPaint.left;
  	event.x.xexpose.y = ps.rcPaint.top;
  	event.x.xexpose.width = ps.rcPaint.right - ps.rcPaint.left;
-diff --git a/win/tkWinNative.c b/win/tkWinNative.c
-new file mode 100644
---- /dev/null
-+++ b/win/tkWinNative.c
-@@ -0,0 +1,192 @@
-+/* Source-level Windows rendering optimizations. No detours, screenshots,
-+ * timed covers, background repaint substitute or fixed structure offsets. */
-+#include "tkWinInt.h"
-+#include "tkWinNative.h"
-+#include <stdlib.h>
-+#ifndef WS_EX_COMPOSITED
-+#define WS_EX_COMPOSITED 0x02000000L
-+#endif
-+typedef struct {Tcl_IdleProc *proc;ClientData record;} NativePainter;
-+typedef struct {
-+    int initialized,profile,iconifyDepth,restoreDepth,painting,didPaint;
-+    unsigned features,imageEpoch,imageRevision;
-+    Tcl_WideInt count[TKN_COUNT],ticks[TKN_COUNT];
-+    Tcl_HashTable painters;
-+    HWND paintWindow;HDC paintDC;
-+    struct {TkWinDCState *state;int saved;} borrowed[32];
-+    int borrowedCount;
-+} NativeData;
-+static Tcl_ThreadDataKey nativeKey;
-+static void NativeThreadExit(ClientData record) {
-+    NativeData *data=record;Tcl_HashSearch search;Tcl_HashEntry *entry;
-+    for(entry=Tcl_FirstHashEntry(&data->painters,&search);entry;entry=Tcl_NextHashEntry(&search)) ckfree(Tcl_GetHashValue(entry));
-+    Tcl_DeleteHashTable(&data->painters);
-+}
-+static NativeData *Data(void) {
-+    NativeData *data=Tcl_GetThreadData(&nativeKey,sizeof(NativeData));
-+    if (!data->initialized) {
-+        const char *features=getenv("TK_NATIVE_FEATURES"),*profile=getenv("TK_NATIVE_PROFILE");
-+        data->features=(features ? (unsigned)strtoul(features,NULL,0) : TK_NATIVE_DEFAULT)&TK_NATIVE_SUPPORTED;
-+        data->profile=profile && atoi(profile);data->initialized=1;
-+        Tcl_InitHashTable(&data->painters,TCL_ONE_WORD_KEYS);Tcl_CreateThreadExitHandler(NativeThreadExit,data);
-+    }
-+    return data;
-+}
-+int TkWinNativeEnabled(unsigned flag) { return (Data()->features & flag) != 0; }
-+int TkWinNativeIconifyDepth(int delta) { NativeData *data=Data();data->iconifyDepth+=delta;return data->iconifyDepth; }
-+int TkWinNativeRestoreDepth(int delta) { NativeData *data=Data();data->restoreDepth+=delta;return data->restoreDepth; }
-+unsigned TkWinNativeNextImageRevision(void) { return ++Data()->imageRevision; }
-+unsigned TkWinNativeImageEpoch(int changed) {
-+    NativeData *data=Data();if (changed) data->imageEpoch++;return data->imageEpoch;
-+}
-+void TkWinNativeCount(int counter) { Data()->count[counter]++; }
-+Tcl_WideInt TkWinNativeStart(void) {
-+    LARGE_INTEGER now;
-+    if (!Data()->profile) return 0;
-+    QueryPerformanceCounter(&now); return now.QuadPart;
-+}
-+void TkWinNativeEnd(int counter, Tcl_WideInt start) {
-+    LARGE_INTEGER now;
-+    if (!start) return;
-+    QueryPerformanceCounter(&now); Data()->ticks[counter] += now.QuadPart-start;
-+}
-+static int StatsCmd(ClientData unused,Tcl_Interp *interp,int objc,Tcl_Obj *const objv[]) {
-+    static const char *names[]={"widget_draw","cache_hit","cache_miss","direct_frame","move","empty_copy","paint","erase","paint_service_none","measure","measure_hit","synchronous_actual_paint","image_draw","image_hit","geometrically_culled","drawable_dc_get","drawable_dc_release","copy_area","pixmap_allocate","text_display","label_button_display","canvas_display","frame_display"};
-+    NativeData *data=Data();LARGE_INTEGER hz;Tcl_Obj *result;int i;
-+    if (objc==2 && !strcmp(Tcl_GetString(objv[1]),"reset")) {memset(data->count,0,sizeof(data->count));memset(data->ticks,0,sizeof(data->ticks));}
-+    else if(objc!=1) {Tcl_WrongNumArgs(interp,1,objv,"?reset?");return TCL_ERROR;}
-+    QueryPerformanceFrequency(&hz);result=Tcl_NewDictObj();
-+    Tcl_DictObjPut(interp,result,Tcl_NewStringObj("features",-1),Tcl_NewIntObj(data->features));
-+    Tcl_DictObjPut(interp,result,Tcl_NewStringObj("iconify_depth",-1),Tcl_NewIntObj(data->iconifyDepth));
-+    for(i=0;i<TKN_COUNT;i++) {
-+        Tcl_Obj *value=Tcl_NewListObj(0,NULL);
-+        Tcl_ListObjAppendElement(interp,value,Tcl_NewWideIntObj(data->count[i]));
-+        Tcl_ListObjAppendElement(interp,value,Tcl_NewDoubleObj(data->ticks[i]*1000.0/hz.QuadPart));
-+        Tcl_DictObjPut(interp,result,Tcl_NewStringObj(names[i],-1),value);
-+    }
-+    Tcl_SetObjResult(interp,result);return TCL_OK;
-+}
-+void TkWinNativeInit(Tcl_Interp *interp) {
-+    if (!Tcl_FindNamespace(interp,"::tk",NULL,TCL_GLOBAL_ONLY)) Tcl_CreateNamespace(interp,"::tk",NULL,NULL);
-+    if (!Tcl_FindNamespace(interp,"::tk::native",NULL,TCL_GLOBAL_ONLY)) Tcl_CreateNamespace(interp,"::tk::native",NULL,NULL);
-+    Tcl_CreateObjCommand(interp,"::tk::native::stats",StatsCmd,NULL,NULL);
-+}
-+static void Uncovered(HWND parent, const RECT *old, const RECT *now) {
-+    RECT part; LONG l=max(old->left,now->left),r=min(old->right,now->right);
-+    LONG t=max(old->top,now->top),b=min(old->bottom,now->bottom);
-+    if (l>=r || t>=b) {RedrawWindow(parent,old,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return;}
-+    if (old->top<t) {part=*old;part.bottom=t;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
-+    if (b<old->bottom) {part=*old;part.top=b;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
-+    if (old->left<l) {part=*old;part.top=t;part.bottom=b;part.right=l;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
-+    if (r<old->right) {part=*old;part.top=t;part.bottom=b;part.left=r;RedrawWindow(parent,&part,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
-+}
-+int TkWinNativeMove(HWND hwnd, int x, int y, int width, int height) {
-+    HWND parent=(GetWindowLongPtrW(hwnd,GWL_STYLE)&WS_CHILD) ? GetParent(hwnd) : GetDesktopWindow();RECT old,now,strip;int result;
-+    LONG ow,oh,nw,nh;Tcl_WideInt start=TkWinNativeStart();
-+    TkWinNativeCount(TKN_MOVE);
-+    if (!TkWinNativeEnabled(TK_NATIVE_GEOMETRY) || !parent || !GetWindowRect(hwnd,&old)) {
-+        result=MoveWindow(hwnd,x,y,width,height,TRUE);TkWinNativeEnd(TKN_MOVE,start);return result;
-+    }
-+    MapWindowPoints(NULL,parent,(POINT*)&old,2);
-+    result=MoveWindow(hwnd,x,y,width,height,FALSE);
-+    if (result && GetWindowRect(hwnd,&now)) {
-+        MapWindowPoints(NULL,parent,(POINT*)&now,2);Uncovered(parent,&old,&now);
-+        ow=old.right-old.left;oh=old.bottom-old.top;nw=now.right-now.left;nh=now.bottom-now.top;
-+        if (old.left==now.left && old.top==now.top) {
-+            RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_NOCHILDREN);
-+            if (nw>ow) {SetRect(&strip,max(0,ow),0,nw,nh);RedrawWindow(hwnd,&strip,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
-+            if (nh>oh && min(ow,nw)>0) {SetRect(&strip,0,max(0,oh),min(ow,nw),nh);RedrawWindow(hwnd,&strip,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
-+        } else RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_ALLCHILDREN);
-+    } else if (result) RedrawWindow(hwnd,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
-+    TkWinNativeEnd(TKN_MOVE,start);return result;
-+}
-+void TkWinNativeRegisterPaint(Tk_Window window,Tcl_IdleProc *proc,ClientData record) {
-+    NativeData *data=Data();int isNew;Tcl_HashEntry *entry=Tcl_CreateHashEntry(&data->painters,(char*)window,&isNew);
-+    NativePainter *painter=isNew ? ckalloc(sizeof(NativePainter)) : Tcl_GetHashValue(entry);
-+    painter->proc=proc;painter->record=record;Tcl_SetHashValue(entry,painter);
-+}
-+static void EndRestorePaint(ClientData record) {
-+    TkWindow *window=record;
-+    if ((window->flags & TK_WIN_RESTORE_COMPOSITED) && !(window->flags & TK_ALREADY_DEAD) && window->window!=None) {
-+        HWND hwnd=Tk_GetHWND(window->window);
-+        SetWindowLongPtrW(hwnd,GWL_EXSTYLE,GetWindowLongPtrW(hwnd,GWL_EXSTYLE)&~WS_EX_COMPOSITED);
-+    }
-+    window->flags &= ~(TK_WIN_RESTORE_PAINT|TK_WIN_RESTORE_CLEAR_PENDING|TK_WIN_RESTORE_COMPOSITED);Tcl_Release(window);
-+}
-+static void BeginTransitionPaint(TkWindow *window, int composite) {
-+    if (!TkWinNativeEnabled(TK_NATIVE_SYNC_PAINT) || (window->flags & TK_WIN_RESTORE_PAINT)) return;
-+    window->flags |= TK_WIN_RESTORE_PAINT;Tcl_Preserve(window);
-+    if (composite && TkWinNativeEnabled(TK_NATIVE_RESTORE_COMPOSITE) && window->window!=None) {
-+        HWND hwnd=Tk_GetHWND(window->window);LONG_PTR style=GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
-+        ULONG_PTR cls=GetClassLongPtrW(hwnd,GCL_STYLE);
-+        if (!(style & WS_EX_COMPOSITED) && !(cls & (CS_OWNDC|CS_CLASSDC|CS_PARENTDC))) {
-+            SetWindowLongPtrW(hwnd,GWL_EXSTYLE,style|WS_EX_COMPOSITED);window->flags |= TK_WIN_RESTORE_COMPOSITED;
-+        }
-+    }
-+}
-+void TkWinNativeBeginRestorePaint(TkWindow *window) { BeginTransitionPaint(window, 1); }
-+void TkWinNativeBeginZoomPaint(TkWindow *window) { BeginTransitionPaint(window, 0); }
-+void TkWinNativeFinishRestorePaint(TkWindow *window) {
-+    if (!window || !(window->flags & TK_WIN_RESTORE_PAINT) || (window->flags & TK_WIN_RESTORE_CLEAR_PENDING)) return;
-+    window->flags |= TK_WIN_RESTORE_CLEAR_PENDING;
-+    Tcl_DoWhenIdle(EndRestorePaint,window);
-+}
-+void TkWinNativePaintSkipped(void) { Data()->didPaint=0; }
-+void TkWinNativeUnregisterPaint(Tk_Window window) {
-+    NativeData *data=Data();Tcl_HashEntry *entry=Tcl_FindHashEntry(&data->painters,(char*)window);
-+    if (entry) {ckfree(Tcl_GetHashValue(entry));Tcl_DeleteHashEntry(entry);}
-+    if (((TkWindow*)window)->flags & TK_WIN_RESTORE_PAINT) {
-+        Tcl_CancelIdleCall(EndRestorePaint,window);EndRestorePaint(window);
-+    }
-+}
-+int TkWinNativeCanPaint(Tk_Window window) {
-+    TkWindow *win=(TkWindow*)window;
-+    return Data()->painting && win && !(win->flags & TK_ALREADY_DEAD);
-+}
-+int TkWinNativeVisible(Tk_Window token) {
-+    TkWindow *window=(TkWindow*)token;Tcl_WideInt l=0,t=0,r=Tk_Width(token),b=Tk_Height(token);
-+    if (!TkWinNativeEnabled(TK_NATIVE_CULL)) return 1;
-+    while (window && !(window->flags & TK_TOP_HIERARCHY)) {
-+        if (window->flags & (TK_EMBEDDED|TK_CONTAINER) || window->changes.border_width) return 1;
-+        l+=window->changes.x;r+=window->changes.x;t+=window->changes.y;b+=window->changes.y;
-+        window=window->parentPtr;if (!window) return 1;
-+        l=max(l,0);t=max(t,0);r=min(r,window->changes.width);b=min(b,window->changes.height);
-+        if (l>=r || t>=b) {TkWinNativeCount(TKN_CULLED);return 0;}
-+    }
-+    return 1;
-+}
-+HDC TkWinNativeBorrowDC(HWND hwnd,TkWinDCState *state) {
-+    NativeData *data=Data();int saved;
-+    if (!data->painting || data->paintWindow!=hwnd || !data->paintDC || data->borrowedCount==32) return NULL;
-+    saved=SaveDC(data->paintDC);if (!saved) return NULL;
-+    data->borrowed[data->borrowedCount].state=state;data->borrowed[data->borrowedCount].saved=saved;data->borrowedCount++;
-+    return data->paintDC;
-+}
-+int TkWinNativeReleaseBorrowedDC(HDC dc,TkWinDCState *state) {
-+    NativeData *data=Data();int n=data->borrowedCount;
-+    if (n && dc==data->paintDC && data->borrowed[n-1].state==state) {
-+        RestoreDC(dc,data->borrowed[n-1].saved);data->borrowedCount--;return 1;
-+    }
-+    return 0;
-+}
-+int TkWinNativePaint(HWND hwnd,HDC paintDC) {
-+    NativeData *data=Data();TkWindow *window=(TkWindow*)Tk_HWNDToWindow(hwnd);Tcl_HashEntry *entry;
-+    NativePainter *painter;Tcl_IdleProc *proc;ClientData record;TkWindow *ancestor;int restoring=0,explicitRestore=0,painted;
-+    if (!(data->features & TK_NATIVE_SYNC_PAINT) || data->painting || !window
-+            || (window->flags & TK_ALREADY_DEAD) || !paintDC) return 0;
-+    for (ancestor=window;ancestor;ancestor=ancestor->parentPtr) {
-+        if (ancestor->flags & (TK_WIN_ICONIC_PRESERVED|TK_WIN_RESTORE_PAINT)) restoring=1;
-+        if (ancestor->flags & TK_WIN_RESTORE_PAINT) explicitRestore=1;
-+        if (ancestor->flags & TK_TOP_HIERARCHY) break;
-+    }
-+    if (!restoring || (IsIconic(GetAncestor(hwnd,GA_ROOT)) && !explicitRestore)) return 0;
-+    entry=Tcl_FindHashEntry(&data->painters,(char*)window);if (!entry) return 0;
-+    painter=Tcl_GetHashValue(entry);proc=painter->proc;record=painter->record;
-+    Tcl_Preserve(window);Tcl_Preserve(record);data->painting=1;data->didPaint=1;data->paintWindow=hwnd;data->paintDC=paintDC;
-+    Tcl_CancelIdleCall(proc,record);proc(record);
-+    painted=data->didPaint;data->painting=0;
-+    while (data->borrowedCount) {data->borrowedCount--;RestoreDC(paintDC,data->borrowed[data->borrowedCount].saved);}
-+    data->paintWindow=NULL;data->paintDC=NULL;
-+    if (painted) data->count[TKN_SYNC_PAINT]++;
-+    Tcl_Release(record);Tcl_Release(window);return painted;
-+}
-diff --git a/win/tkWinNative.h b/win/tkWinNative.h
-new file mode 100644
---- /dev/null
-+++ b/win/tkWinNative.h
-@@ -0,0 +1,43 @@
-+/* Internal source-level optimizations. No exported ABI or runtime patching. */
-+#ifndef TK_WIN_NATIVE_OPT_H
-+#define TK_WIN_NATIVE_OPT_H
-+#define TK_NATIVE_SUPPORTED 12239
-+#define TK_NATIVE_DEFAULT 12239
-+#define TK_NATIVE_RESTORE_COMPOSITE 8192
-+#define TK_NATIVE_GEOMETRY 1
-+#define TK_NATIVE_CACHE 2
-+#define TK_NATIVE_FRAME 4
-+#define TK_NATIVE_EMPTY_COPY 8
-+#define TK_NATIVE_MEASURE 64
-+#define TK_NATIVE_ICONIFY 128
-+#define TK_NATIVE_CLOSE 256
-+#define TK_NATIVE_IMAGE 512
-+#define TK_NATIVE_SYNC_PAINT 1024
-+#define TK_NATIVE_CULL 2048
-+enum { TKN_WIDGET,TKN_CACHE_HIT,TKN_CACHE_MISS,TKN_DIRECT_FRAME,TKN_MOVE,TKN_EMPTY_COPY,TKN_PAINT,TKN_ERASE,TKN_SERVICE_NONE,TKN_MEASURE,TKN_MEASURE_HIT,TKN_SYNC_PAINT,TKN_IMAGE,TKN_IMAGE_HIT,TKN_CULLED,TKN_GETDC,TKN_RELEASEDC,TKN_COPY,TKN_PIXMAP,TKN_TEXT_DRAW,TKN_LABEL_DRAW,TKN_CANVAS_DRAW,TKN_FRAME_DRAW,TKN_COUNT };
-+MODULE_SCOPE int TkWinNativeEnabled(unsigned flag);
-+MODULE_SCOPE void TkWinNativeCount(int counter);
-+MODULE_SCOPE Tcl_WideInt TkWinNativeStart(void);
-+MODULE_SCOPE void TkWinNativeEnd(int counter, Tcl_WideInt start);
-+MODULE_SCOPE void TkWinNativeInit(Tcl_Interp *interp);
-+MODULE_SCOPE int TkIsCanvasImageUser(Tk_ImageChangedProc *proc);
-+MODULE_SCOPE unsigned TkWinNativeNextImageRevision(void);
-+MODULE_SCOPE unsigned TkWinNativeImageRevision(Tk_Image token);
-+MODULE_SCOPE unsigned TkWinNativeImageEpoch(int changed);
-+MODULE_SCOPE int TkWinNativeMove(HWND hwnd, int x, int y, int w, int h);
-+MODULE_SCOPE int TkWinNativeIconifyDepth(int delta);
-+MODULE_SCOPE void TkWinNativeBeginDestroy(TkWindow *window);
-+MODULE_SCOPE void TkWinNativeRegisterPaint(Tk_Window window,Tcl_IdleProc *proc,ClientData record);
-+MODULE_SCOPE void TkWinNativeUnregisterPaint(Tk_Window window);
-+MODULE_SCOPE int TkWinNativeCanPaint(Tk_Window window);
-+MODULE_SCOPE int TkWinNativePaint(HWND hwnd,HDC paintDC);
-+MODULE_SCOPE HDC TkWinNativeBorrowDC(HWND hwnd,TkWinDCState *state);
-+MODULE_SCOPE int TkWinNativeReleaseBorrowedDC(HDC dc,TkWinDCState *state);
-+MODULE_SCOPE void TkWinNativeBeginZoomPaint(TkWindow *window);
-+MODULE_SCOPE void TkWinNativeBeginRestorePaint(TkWindow *window);
-+MODULE_SCOPE void TkWinNativeFinishRestorePaint(TkWindow *window);
-+MODULE_SCOPE int TkWinNativeRestoreDepth(int delta);
-+MODULE_SCOPE void TkWinNativePaintSkipped(void);
-+MODULE_SCOPE int TkWinNativePhotoBlock(Tk_Image image,Tk_PhotoImageBlock *block);
-+MODULE_SCOPE int TkWinNativeVisible(Tk_Window window);
-+#endif

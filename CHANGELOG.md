@@ -1,5 +1,22 @@
 # 更新记录
 
+## 0.5.0 — 2026-12-12
+
+### 长列表与实时输出
+
+- 新增 `VirtualRows`，等高表单和变高列表均可复用可见行控件。支持跳转、单行刷新、追加与截短，跨段跳转时先完成目标行的布局。
+- 新增 `TextStream` 和 `RoundedText.stream`，可合并连续输出或增量更新纯文本快照。开启跟随后，向上翻阅时暂停自动滚动。
+- 新增 `ScrollArea.show()` 和 `preserve_view()`，减少重复布局，支持在上方插入内容后保持阅读位置。
+
+### 控件与绘制
+
+- `DataTable.insert_row()` 增量筛选和定位记录，新增 `extend_rows()` 批量追加。电子表格只更新受影响的可见单元格，卡片列表按记录 ID 保持阅读位置。
+- 补齐经典输入框、按钮和选择控件的主题适配。已有自定义样式的程序可在首次调用 `apply_theme()` 时传入 `classic_defaults=False`。
+- 改进图表、取色器、图片查看器及进度控件。默认进度文字按 `value / maximum` 计算百分比，可用 `mask='{value:.0f}%'` 保留旧格式。
+- Windows x64 运行时减少重复重绘，改善最小化还原时含嵌图、代码框或表格的 Text 黑块。请在 `tkinter` 前导入 `tkwebui` 以启用随附运行时。
+
+[实时更新与变高行](https://github.com/bvb6417/tkwebui/blob/v0.5.0/docs/live-updates.md) · [十万条记录示例](https://github.com/bvb6417/tkwebui/blob/v0.5.0/examples/live_updates.py) · [页面切换与长表单](https://github.com/bvb6417/tkwebui/blob/v0.5.0/docs/steady-pages.md)
+
 ## 0.4.2 — 2026-12-06
 
 - Windows x64 的默认安装包附带经过左上角拉伸录屏对照的 Tk 8.6 运行时。在兼容环境先导入 tkwebui，普通 Tkinter 应用即可启用；已有 Tk 解释器继续使用当前内核。

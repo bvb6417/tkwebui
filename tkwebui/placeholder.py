@@ -46,8 +46,8 @@ class Placeholder:
         self.sequences = ('<Map>', '<Configure>', '<FocusIn>', '<FocusOut>', '<KeyRelease>',
                           '<<Paste>>', '<<Cut>>', '<<Clear>>', '<<ComboboxSelected>>')
         for sequence in self.sequences:
-            widget.bind_class(self.tag, sequence, self.schedule)
-        widget.bind_class(self.tag, '<Destroy>', self.destroyed)
+            widget._bind(('bind', self.tag), sequence, self.schedule, None)
+        widget._bind(('bind', self.tag), '<Destroy>', self.destroyed, None)
         self.label.bind('<ButtonPress-1>', lambda e: self.forward(e, '<ButtonPress-1>'))
         self.label.bind('<ButtonRelease-1>', lambda e: self.forward(e, '<ButtonRelease-1>'))
         self.label.bind('<Enter>', lambda e: widget.event_generate('<Enter>'))

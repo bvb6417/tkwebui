@@ -1,1 +1,2 @@
 native/windows/runtime/** -text
+native/windows/*.patch text eol=lf

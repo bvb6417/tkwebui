@@ -187,18 +187,18 @@ class SmoothImage:
     def rgba(self):
         if not self.api:return self.buffer
         self._check(self.api.GdipFlush(self.graphics,1))
-        mv=memoryview(self.buffer).cast('B')
+        mv=bytes(self.buffer)
         rgba=bytearray(len(mv))
         rgba[0::4]=mv[2::4];rgba[1::4]=mv[1::4];rgba[2::4]=mv[0::4];rgba[3::4]=mv[3::4]
         return rgba
     def rgb(self):
         if self.api:
             self._check(self.api.GdipFlush(self.graphics,1))
-            mv=memoryview(self.buffer).cast('B')
+            mv=bytes(self.buffer)
             out=bytearray(self.width*self.height*3)
             out[0::3]=mv[2::4];out[1::3]=mv[1::4];out[2::3]=mv[0::4]
             return out
-        mv=memoryview(self.buffer)
+        mv=self.buffer
         out=bytearray(self.width*self.height*3)
         out[0::3]=mv[0::4];out[1::3]=mv[1::4];out[2::3]=mv[2::4]
         return out

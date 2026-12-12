@@ -18,7 +18,7 @@ from __future__ import annotations
 import os as _os
 import sys as _sys
 
-__version__ = '0.4.2'
+__version__ = '0.5.0'
 
 _native_module = None
 _native_status = 'not_installed'
@@ -105,6 +105,8 @@ from .placeholder import set_placeholder, PlaceholderEntry
 from .core import (PALETTE, THEME, enable_dpi_awareness, reveal_window, icon, apply_theme, Card, SegmentedControl,
                    Sidebar, ScrollArea, Tooltip, Dropdown, Accordion, SettingRow, BarChart, CardList,
                    ProgressSlider, Modal)
+from .virtual import VirtualRows
+from .stream import TextStream
 from .widgets import (RoundedText, SectionCard, ResponsiveTable, configure_table, auto_hide_text_scrollbar,
                       focus_when_mapped, initial_window_bounds, align_tree_scrollbar)
 from .popups import ChoicePopup, ThemedCombobox, ThemedMenu
@@ -123,9 +125,9 @@ __all__ = [
     'AutoScrollbar', 'install_auto_hide_scrollbars', 'detach_auto_hide',
     'set_placeholder', 'PlaceholderEntry',
     'PALETTE', 'THEME', 'enable_dpi_awareness', 'reveal_window', 'icon', 'apply_theme',
-    'Card', 'SegmentedControl', 'Sidebar', 'ScrollArea', 'Tooltip', 'Dropdown', 'Accordion', 'SettingRow',
+    'Card', 'SegmentedControl', 'Sidebar', 'ScrollArea', 'VirtualRows', 'Tooltip', 'Dropdown', 'Accordion', 'SettingRow',
     'BarChart', 'CardList', 'ProgressSlider', 'Modal',
-    'RoundedText', 'SectionCard', 'ResponsiveTable', 'configure_table', 'auto_hide_text_scrollbar',
+    'RoundedText', 'TextStream', 'SectionCard', 'ResponsiveTable', 'configure_table', 'auto_hide_text_scrollbar',
     'focus_when_mapped', 'initial_window_bounds', 'align_tree_scrollbar',
     'ChoicePopup', 'ThemedCombobox', 'ThemedMenu',
     'SquareSwitch', 'ToggleButton', 'ToolButton', 'MenuButton', 'OptionMenu', 'RoundedListbox',

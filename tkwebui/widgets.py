@@ -6,6 +6,7 @@ from .core import Card, PALETTE, icon
 from .scrolling import (_attach_scrollbars, _release_scrollbars, _needs_scrollbar,
                         _save_pack_info, _restore_pack, detach_auto_hide)
 from .tcl_bridge import on_map
+from .stream import TextStream
 
 
 def focus_when_mapped(widget, *, when=None):
@@ -58,7 +59,7 @@ def install_input_focus(scope):
                     widget.bindtags((tags[0], tag, *tags[1:]))
 
         root.bind_class(tag, '<ButtonPress-1>', clicked)
-        on_map(root, attach_one)
+        on_map(root, attach_one, once=True)
         root._switch_focus_installed = True
         root._switch_focus_attach = attach_one
     # Only attach to scope itself if it's an input; newly mapped descendants are
@@ -101,6 +102,14 @@ class RoundedText(tk.Text):
         self.bind('<FocusOut>', lambda _: self.container.state(['!focus']), add='+')
         self._sync_shell()
         install_input_focus(self)
+
+    @property
+    def stream(self):
+        """Lazy output writer shared by all updates to this field."""
+        writer = getattr(self, '_stream', None)
+        if writer is None or writer.closed:
+            self._stream = TextStream(self)
+        return self._stream
 
     def _sync_shell(self):
         disabled = str(self.cget('state')) == 'disabled'
