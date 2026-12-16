@@ -934,7 +934,8 @@ class WindowChrome:
             self.g.DeleteObject(self._sidebar_brush)
             self._sidebar_brush = None
         for seq, command in self._host_bindings:
-            self.root.unbind_class(self._host_tag, seq)
+            # We explicitly delete the root-owned command below.
+            self.root.tk.call('bind', self._host_tag, seq, '')
             self.root._root().deletecommand(command)
         self._host_bindings.clear()
         if self.root.winfo_exists():

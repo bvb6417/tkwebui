@@ -936,9 +936,15 @@ class ScrollArea(ttk.Frame):
                 except tk.TclError:
                     pass
                 self._job = None
-            self.unbind_class(self._wheel_tag, '<MouseWheel>')
-            self.unbind_class(self._content_tag, '<Destroy>')
-            self.unbind_class(self._content_tag, '<Unmap>')
+            # These private tags have callbacks owned by this ScrollArea.
+            # unbind_class dispatches through the root; on newer tkinter it
+            # deletes commands without removing them from our _tclCommands.
+            # Clear only the scripts and let Misc.destroy delete each owned
+            # callback once (also correct on older tkinter).
+            for tag, sequence in ((self._wheel_tag, '<MouseWheel>'),
+                                  (self._content_tag, '<Destroy>'),
+                                  (self._content_tag, '<Unmap>')):
+                self.tk.call('bind', tag, sequence, '')
 
 
 def _install_tooltip_host_hooks(host):
@@ -954,8 +960,9 @@ def _install_tooltip_host_hooks(host):
     tag = f'TkWebUIHostTip{id(host)}'
     host.bindtags((*host.bindtags(), tag))
     def release_tag(event):
-        host.unbind_class(tag, '<Configure>')
-        host.unbind_class(tag, '<Destroy>')
+        # Keep callback deletion with the host that registered them.
+        host.tk.call('bind', tag, '<Configure>', '')
+        host.tk.call('bind', tag, '<Destroy>', '')
     host._bind(('bind', tag), '<Configure>', hide_active, None)
     host._bind(('bind', tag), '<Destroy>', release_tag, None)
     for seq in ('<KeyPress-Escape>', '<KeyPress-Control_L>', '<KeyPress-Control_R>'):

@@ -158,7 +158,8 @@ class Placeholder:
         except tk.TclError:
             pass
         for sequence in (*self.sequences, '<Destroy>'):
-            self.widget.unbind_class(self.tag, sequence)
+            # The widget owns these callbacks; its destroy frees them.
+            self.widget.tk.call('bind', self.tag, sequence, '')
         if self.label.winfo_exists():
             self.label.destroy()
 
