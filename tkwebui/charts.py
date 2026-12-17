@@ -223,6 +223,8 @@ class _CartesianChart(_Chart):
         if self.kind != 'bar':
             ttk.Button(self.toolbar, text='重置', style='Quiet.TButton', command=self.reset_view).pack(side='right')
             self.canvas.bind('<MouseWheel>', self._wheel)
+            from ._x11 import wheel
+            wheel(self.canvas, str(self.canvas))
             self.canvas.bind('<Double-Button-1>', lambda e: self.reset_view())
             self.canvas.bind('<Escape>', lambda e: self.reset_view())
         self.set_data(series=series, values=values, labels=labels)

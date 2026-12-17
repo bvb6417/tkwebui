@@ -141,7 +141,7 @@ def configure_extra_styles(root, style):
     surface('Web.Labelframe.border', face(c['bg'], c['border']))
     style.layout('TLabelframe', [('Web.Labelframe.border', {'sticky': 'nsew'})])
     style.configure('TLabelframe', background=c['bg'], borderwidth=px(1), relief='flat')
-    style.configure('TLabelframe.Label', background=c['bg'], foreground=c['muted'], font=('Microsoft YaHei UI', 10))
+    style.configure('TLabelframe.Label', background=c['bg'], foreground=c['muted'], font=(getattr(root, '_tkwebui_family', 'Microsoft YaHei UI'), 10))
 
     surface('Web.Notebook.client', face(c['bg'], c['border']))
     surface('Web.Notebook.tab', face(c['bg'], c['bg']), [

@@ -176,6 +176,8 @@ class Demo(tk.Tk):
         self.jobs = set()
         self.status = tk.StringVar(self, value='就绪')
         mono = 'Cascadia Mono' if tkfont.Font(self, family='Cascadia Mono').actual('family') == 'Cascadia Mono' else 'Consolas'
+        if self.tk.call('tk', 'windowingsystem') == 'x11':
+            mono = 'DejaVu Sans Mono'
         self.mono = tkfont.Font(self, family=mono, size=10)
         self.styles()
         self.build()
@@ -195,7 +197,7 @@ class Demo(tk.Tk):
     # ---------------------------------------------------------------- shell
     def styles(self):
         style = ttk.Style(self)
-        family = 'Microsoft YaHei UI'
+        family = tkfont.nametofont('TkDefaultFont',root=self).actual('family')
         style.configure('Demo.Title.TLabel', background=WORKSPACE, font=(family, 20, 'bold'))
         style.configure('Demo.Example.TLabel', background=WORKSPACE, font=(family, 11, 'bold'))
         style.configure('Demo.Group.TLabel', background=WORKSPACE, foreground=PALETTE['muted'], font=(family, 10, 'bold'))
@@ -230,6 +232,9 @@ class Demo(tk.Tk):
         title.pack(side='left')
         self.query = tk.StringVar(self)
         self.search = ui.PlaceholderEntry(toolbar, textvariable=self.query, placeholder='搜索控件')
+        if self.tk.call('tk','windowingsystem') == 'x11':
+            zero = tkfont.nametofont("TkDefaultFont", root=self).measure('0')
+            self.search.configure(width=round(self.px(160)/max(1,zero)))
         self.search.pack(side='left', padx=self.px(24))
         self.search.bind('<Return>', lambda _: self.search_go())
         self.search.bind('<Down>', lambda _: self.search_list())

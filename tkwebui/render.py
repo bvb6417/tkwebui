@@ -1,6 +1,6 @@
 """Antialiased in-memory shapes for Tk PhotoImage. No third-party dependencies.
 
-Windows uses the OS GDI+ renderer. Other platforms use a pixel-coverage fallback.
+Windows uses the OS GDI+ renderer. Linux uses optional Pycairo. All platforms retain the pixel-coverage fallback.
 Text, events, axes and hit testing stay in Tk; no browser or external image files.
 """
 import atexit
@@ -71,6 +71,13 @@ class SmoothImage:
         self.background=background
         self.api=None;self.bitmap=ctypes.c_void_p();self.graphics=ctypes.c_void_p()
         self.pens={};self.brushes={};self.colors={};self.closed=False
+        self._surface = None
+        if sys.platform.startswith("linux") and not software:
+            from ._cairo import Surface, cairo
+            if cairo is not None:
+                self._surface = Surface(self.width, self.height, self._color, background)
+                self.backend = "cairo"
+                return
         if sys.platform=='win32' and not software:
             try:
                 self.api=_windows_api()
@@ -131,6 +138,8 @@ class SmoothImage:
             for x in range(max(0,math.floor(x1)),min(self.width,math.ceil(x2))):
                 self._blend(x,y,rgb,coverage(x+.5,y+.5))
     def line(self,points,color,width=1):
+        if self._surface is not None:
+            return self._surface.line(points,color,width)
         if len(points)<4:return
         if self.api:
             values=(_Point*(len(points)//2))(*[_Point(points[i],points[i+1]) for i in range(0,len(points),2)])
@@ -143,6 +152,8 @@ class SmoothImage:
                 return max(0,min(1,radius+.5-math.hypot(x-x1-t*dx,y-y1-t*dy)))
             self._paint((min(x1,x2)-radius-1,min(y1,y2)-radius-1,max(x1,x2)+radius+1,max(y1,y2)+radius+1),color,coverage)
     def ellipse(self,bounds,*,fill=None,outline=None,width=1):
+        if self._surface is not None:
+            return self._surface.ellipse(bounds,fill=fill,outline=outline,width=width)
         x1,y1,x2,y2=bounds
         if self.api:
             if fill:self._check(self.api.GdipFillEllipse(self.graphics,self._brush(fill),x1,y1,x2-x1,y2-y1))
@@ -153,6 +164,8 @@ class SmoothImage:
         if fill:self._paint((x1-1,y1-1,x2+1,y2+1),fill,lambda x,y:max(0,min(1,.5-distance(x,y))))
         if outline:self._paint((x1-width,y1-width,x2+width,y2+width),outline,lambda x,y:max(0,min(1,width/2+.5-abs(distance(x,y)))))
     def arc(self,bounds,start,sweep,color,width=1):
+        if self._surface is not None:
+            return self._surface.arc(bounds,start,sweep,color,width)
         if sweep<=0:return
         if sweep>=359.999:self.ellipse(bounds,outline=color,width=width);return
         x1,y1,x2,y2=bounds
@@ -167,6 +180,8 @@ class SmoothImage:
             return max(0,min(1,width/2+.5-distance))
         self._paint((x1-width,y1-width,x2+width,y2+width),color,coverage)
     def pie(self,bounds,start,sweep,color):
+        if self._surface is not None:
+            return self._surface.pie(bounds,start,sweep,color)
         if sweep<=0:return
         if sweep>=359.999:self.ellipse(bounds,fill=color);return
         x1,y1,x2,y2=bounds
@@ -181,10 +196,14 @@ class SmoothImage:
             return hits/4
         self._paint((x1-1,y1-1,x2+1,y2+1),color,coverage)
     def rectangle(self,bounds,color):
+        if self._surface is not None:
+            return self._surface.rectangle(bounds,color)
         x1,y1,x2,y2=bounds
         if self.api:self._check(self.api.GdipFillRectangle(self.graphics,self._brush(color),x1,y1,x2-x1,y2-y1));return
         self._paint(bounds,color,lambda x,y:1)
     def rgba(self):
+        if self._surface is not None:
+            return self._surface.pixels(True)
         if not self.api:return self.buffer
         self._check(self.api.GdipFlush(self.graphics,1))
         mv=bytes(self.buffer)
@@ -192,6 +211,8 @@ class SmoothImage:
         rgba[0::4]=mv[2::4];rgba[1::4]=mv[1::4];rgba[2::4]=mv[0::4];rgba[3::4]=mv[3::4]
         return rgba
     def rgb(self):
+        if self._surface is not None:
+            return self._surface.pixels(False)
         if self.api:
             self._check(self.api.GdipFlush(self.graphics,1))
             mv=bytes(self.buffer)
@@ -217,6 +238,9 @@ class SmoothImage:
     def close(self):
         if self.closed:return
         self.closed=True
+        if self._surface is not None:
+            self._surface.close()
+            return
         if self.api:
             for pen in self.pens.values():self.api.GdipDeletePen(pen)
             for brush in self.brushes.values():self.api.GdipDeleteBrush(brush)

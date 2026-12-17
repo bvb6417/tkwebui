@@ -4,6 +4,7 @@
 
 - **标准库为核心**：所有核心控件仅基于 Python 标准库与 `tkinter`，不依赖 ttkbootstrap、customtkinter、NumPy 或浏览器内核（`ImageViewer` 可选 Pillow 以支持 JPEG/WebP）。
 - **不用外部皮肤图**：圆角、图标、开关、仪表与抗锯齿曲线都在内存中按 DPI 生成，没有外部 PNG 皮肤文件。
+- **Linux 桌面支持（0.6+）**：可选 Cairo 渲染、X11 鼠标滚轮、中文字体和 XFCE 一体化标题栏。[安装与验证](docs/linux.md)
 - **Windows 原生绘制优化（0.4+）**：Windows x64（Python 3.8–3.13、Tk 8.6）通过 `pip install tkwebui` 默认附带已验证的 Tcl/Tk 8.6 原生绘制运行时，在 `import tkinter` 之前导入 `tkwebui` 即可自动启用，减少拉伸重绘与闪白；其他环境静默回退到系统 Tk。
 - **开箱适配旧控件**：创建窗口后调用 `apply_theme(root)`，除了全部 `ttk` 控件自动换肤，0.4.2 起也会自动适配既有和新建的 `tk.Text`、`tk.Listbox`、`ttk.Combobox` 下拉浮层与 `tk.Menu` 弹出菜单，并为普通 `ttk.Scrollbar` 默认开启按需自动显隐。
 - **两种接入方式**：既可通过 `pip install tkwebui` 安装，也可直接把仓库里的 `tkwebui` 文件夹放进自己的项目纯标准库运行，方便阅读与按需修改源码。
@@ -351,7 +352,7 @@ print('chrome native paint:', chrome._native_paint)  # True 表示 WindowChrome 
 ## 环境与限制
 
 - 开发和测试环境：Windows 11 + Python 3.11（CI 覆盖 Windows 回归测试与 wheel 验证）。代码语法兼容 Python 3.8+；Windows 原生运行时覆盖 x64 Python 3.8–3.13（Tk 8.6 ABI），Python 3.14+（Tcl 9.0）自动回退系统 Tk。
-- 主要面向 Windows：`WindowChrome` 一体化标题栏仅在 Windows 生效；抗锯齿绘制在 Windows 上调用系统自带的 GDI+，其他平台使用纯 Python 回退方案（macOS / Linux 未完整测试）。
+- Linux 下的 Cairo 加速、X11 滚轮、XFCE 一体化标题栏和圆角弹窗请参阅 [Linux 安装与验证](docs/linux.md)。macOS 和原生 Wayland 尚未完整测试。
 - 目前只有浅色主题；主色可以通过 `apply_theme(root, accent='#RRGGBB', accent_hover='#RRGGBB')` 修改。
 - 图表定位是小工具里的常见图表（几十到几千个数据点），不是 Matplotlib 的替代品。
 

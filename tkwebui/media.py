@@ -327,6 +327,8 @@ class ImageViewer(ttk.Frame):
         self.status = tk.StringVar(self, value='PNG / GIF / PPM / PGM 原生支持；其他格式可选 Pillow')
         ttk.Label(self, textvariable=self.status, style='Muted.TLabel', wraplength=700).pack(fill='x', pady=(6, 0))
         self.canvas.bind('<Configure>', self._resized); self.canvas.bind('<MouseWheel>', self._wheel)
+        from ._x11 import wheel
+        wheel(self.canvas, str(self.canvas))
         self.canvas.bind('<ButtonPress-1>', self._press); self.canvas.bind('<B1-Motion>', self._drag)
         self.canvas.bind('<Double-Button-1>', lambda e: self.fit()); self._drag_start = None
         self.bind('<Destroy>', self._cleanup, add='+')

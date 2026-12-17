@@ -48,6 +48,15 @@ before creating widgets. To disable automatic hiding on standard `ttk.Scrollbar`
 widgets, pass `apply_theme(root, auto_hide_scrollbars=False)` or call
 `ui.detach_auto_hide(bar)` on individual scrollbars.
 
+## New in 0.6.0
+
+Linux users can install `python3-tk`, `python3-cairo` and `python3-xlib` on Ubuntu
+or use `python -m pip install "tkwebui[linux]"` with the Cairo development
+headers available. Use the same interpreter for dependencies and TkWebUI.
+This release adds Cairo rendering, X11 wheel support, improved Chinese typography,
+and integrated window controls for XFCE with xfwm4. Other window managers
+keep their native decorations. See the [Linux guide](https://github.com/bvb6417/tkwebui/blob/v0.6.0/docs/linux.md).
+
 ## New in 0.5.0
 
 - `VirtualRows` reuses real widgets for fixed or variable-height lists. Try the [100,000-row example](https://github.com/bvb6417/tkwebui/blob/v0.5.0/examples/live_updates.py).

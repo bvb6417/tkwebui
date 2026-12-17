@@ -15,6 +15,7 @@ keywords = ["tkinter", "ttk", "gui", "widgets", "theme"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Topic :: Software Development :: User Interfaces",
 ]
 dependencies = [
@@ -22,6 +23,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+linux = [
+    "pycairo>=1.20; sys_platform == 'linux'",
+    "python-xlib>=0.31; sys_platform == 'linux'",
+]
 native = [
     "tk-native-win>=0.1.0; sys_platform == 'win32' and platform_machine == 'AMD64' and python_version < '3.14'",
 ]

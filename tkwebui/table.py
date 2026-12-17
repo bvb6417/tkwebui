@@ -110,7 +110,7 @@ class Spreadsheet(ttk.Frame):
         self._dirty_cells = set()
         self._drawn_active = None
         self._grid_dirty = True
-        self.font = tkfont.Font(self, family='Microsoft YaHei UI', size=10)
+        self.font = tkfont.Font(self, family=getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), size=10)
         self.columnconfigure(1, weight=1); self.rowconfigure(1, weight=1)
         canvas_options = dict(background=PALETTE['bg'], highlightthickness=0, borderwidth=0)
         self._left_w = self.px(45)
@@ -135,6 +135,8 @@ class Spreadsheet(ttk.Frame):
         self.canvas.bind('<Double-Button-1>', lambda e: self.start_edit())
         self.canvas.bind('<MouseWheel>', self._wheel)
         self.canvas.bind('<Shift-MouseWheel>', lambda e: self._wheel(e, horizontal=True))
+        from ._x11 import wheel
+        wheel(self.canvas, str(self.canvas))
         self.canvas.bind('<KeyPress>', self._type)
         for key, delta in [('Left', (0, -1)), ('Right', (0, 1)), ('Up', (-1, 0)), ('Down', (1, 0))]:
             self.canvas.bind('<' + key + '>', lambda e, d=delta: self._navigate(d, bool(e.state & 1)))

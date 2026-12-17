@@ -62,6 +62,10 @@ class WindowChrome:
         self._geometry_originals = {}
         self._bindings = []
         if sys.platform != 'win32':
+            if root.tk.call('tk', 'windowingsystem') == 'x11':
+                from ._x11 import Caption
+                self._x11 = Caption(self)
+                self._x11.install()
             return
         import ctypes
         from ctypes import wintypes as w
@@ -902,6 +906,8 @@ class WindowChrome:
 
     def detach(self):
         if sys.platform != 'win32':
+            if hasattr(self,'_x11'):
+                self._x11.detach()
             return
         self.cancel_drag()
         for job in (self._cache_job, self._move_poll_job, getattr(self, '_attach_job', None), self._size_job):

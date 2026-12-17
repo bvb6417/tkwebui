@@ -181,7 +181,7 @@ class Meter(ttk.Frame):
                                 background=PALETTE['bg'], highlightthickness=0, takefocus=interactive)
         self.canvas.pack(fill='both', expand=True)
         self._arc_item = self.canvas.create_image(0, 0, anchor='nw')
-        self._val_item = self.canvas.create_text(0, 0, text='', fill=PALETTE['fg'], font=('Microsoft YaHei UI', 17, 'bold'))
+        self._val_item = self.canvas.create_text(0, 0, text='', fill=PALETTE['fg'], font=(getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), 17, 'bold'))
         self._sub_item = self.canvas.create_text(0, 0, text=subtext, fill=PALETTE['muted'], font='TkDefaultFont')
         self.canvas.bind('<Configure>', lambda e: self.schedule())
         if interactive:

@@ -374,10 +374,16 @@ def apply_theme(root, *, font_family='Microsoft YaHei UI', font_size=10, accent=
     install_lazy_theme_changed(root.tk)
     # Resolving one font is instant; tkfont.families() enumerates every
     # installed font (up to ~1 s on a cold Windows start).
+    if root.tk.call("tk", "windowingsystem") == "x11" and font_family == "Microsoft YaHei UI":
+        for candidate in ("Noto Sans CJK SC", "Source Han Sans SC", "Inter", "DejaVu Sans"):
+            if tkfont.Font(root=root, family=candidate).actual("family") == candidate:
+                font_family = candidate
+                break
     if tkfont.Font(root=root, family=font_family).actual('family') != font_family:
         font_family = tkfont.nametofont('TkDefaultFont', root=root).actual('family')
     for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont', 'TkHeadingFont', 'TkCaptionFont', 'TkTooltipFont'):
         tkfont.nametofont(name, root=root).configure(family=font_family, size=font_size)
+    root._tkwebui_family = font_family
     normal = (font_family, font_size)
     bold = (font_family, font_size, 'bold')
     small = (font_family, max(9, font_size - 1))
@@ -499,7 +505,10 @@ def apply_theme(root, *, font_family='Microsoft YaHei UI', font_size=10, accent=
             ('Switch.Spinbox.downarrow', {'side': 'bottom', 'sticky': 'e'})]}),
         ('Spinbox.padding', {'sticky': 'nsew', 'children': [('Spinbox.textarea', {'sticky': 'nsew'})]})]})])
     for widget in ('Checkbutton', 'Radiobutton'):
-        if 'vista' in style.theme_names():
+        if root.tk.call("tk", "windowingsystem") == "x11":
+            from ._x11 import indicator
+            indicator(root, style, widget, px, c)
+        elif 'vista' in style.theme_names():
             indicator = 'Switch.' + widget + '.indicator'
             style.element_create(indicator, 'from', 'vista', widget + '.indicator')
             style.layout('T' + widget, [(widget + '.padding', {'sticky': 'nsew', 'children': [
@@ -755,6 +764,8 @@ class ScrollArea(ttk.Frame):
         self._wheel_tag = 'ScrollArea' + str(id(self))
         # Keep class callbacks owned by this area, not the long-lived Tk root.
         self._bind(('bind', self._wheel_tag), '<MouseWheel>', self.wheel, None)
+        from ._x11 import wheel
+        wheel(self, self._wheel_tag)
         # Only removal of a direct child can leave an empty body with a stale
         # requested height. A page unmap can otherwise enqueue hundreds of
         # redundant Python events for descendants.
@@ -941,6 +952,9 @@ class ScrollArea(ttk.Frame):
             # deletes commands without removing them from our _tclCommands.
             # Clear only the scripts and let Misc.destroy delete each owned
             # callback once (also correct on older tkinter).
+            if self.tk.call('tk', 'windowingsystem') == 'x11':
+                for button in ('<Button-4>', '<Button-5>'):
+                    self.tk.call('bind', self._wheel_tag, button, '')
             for tag, sequence in ((self._wheel_tag, '<MouseWheel>'),
                                   (self._content_tag, '<Destroy>'),
                                   (self._content_tag, '<Unmap>')):
@@ -1193,9 +1207,9 @@ class CardList(ttk.Frame):
         self._pending_anchor = None
         self._last_region = None
         self.scale = getattr(self._root(), '_tkwebui_scale', None) or (self.winfo_fpixels('1i') / 96)
-        self._title_font = tkfont.Font(root=self, family='Microsoft YaHei UI', size=10, weight='bold')
-        self._body_font = tkfont.Font(root=self, family='Microsoft YaHei UI', size=10)
-        self._tag_font = tkfont.Font(root=self, family='Microsoft YaHei UI', size=9)
+        self._title_font = tkfont.Font(root=self, family=getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), size=10, weight='bold')
+        self._body_font = tkfont.Font(root=self, family=getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), size=10)
+        self._tag_font = tkfont.Font(root=self, family=getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), size=9)
         self.px = lambda n: max(1, round(n * self.scale))
         self.row_height = self.px(68); self.gap = self.px(8)
         self.canvas = tk.Canvas(self, background=PALETTE['bg'], highlightthickness=0, takefocus=True)
@@ -1205,6 +1219,8 @@ class CardList(ttk.Frame):
         self.canvas.pack(side='left', fill='both', expand=True)
         self.canvas.bind('<Configure>', self._configured)
         self.canvas.bind('<MouseWheel>', self.wheel)
+        from ._x11 import wheel
+        wheel(self.canvas, str(self.canvas))
         self.canvas.bind('<Button-1>', self.click)
         self.canvas.bind('<Motion>', self.hover)
         self.canvas.bind('<Leave>', self.clear_hover)
@@ -1272,11 +1288,11 @@ class CardList(ttk.Frame):
         tags = (f'row:{index}',)
         group = {'surface': self.canvas.create_image(0, 0, anchor='nw', tags=tags),
                  'logo': self.canvas.create_image(0, 0, anchor='nw', tags=tags)}
-        for key, font, foreground, anchor in [('mark', ('Microsoft YaHei UI', 12, 'bold'), row['color'], 'center'),
+        for key, font, foreground, anchor in [('mark', (getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), 12, 'bold'), row['color'], 'center'),
             ('name', self._title_font, PALETTE['fg'], 'w'),
             ('tag', self._tag_font, PALETTE['muted'], 'w'),
             ('detail', self._body_font, PALETTE['muted'], 'w'),
-            ('status', ('Microsoft YaHei UI', 10), PALETTE['blue'], 'e')]:
+            ('status', (getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), 10), PALETTE['blue'], 'e')]:
             group[key] = self.canvas.create_text(0, 0, text=row.get(key, ''), font=font, fill=foreground, anchor=anchor, tags=tags)
         group['hits'] = [self.canvas.create_rectangle(0, 0, 0, 0, outline='', tags=(*tags, 'action:' + action))
                          for action in ('use', 'edit', 'menu')]
@@ -1653,7 +1669,15 @@ class Modal(tk.Toplevel):
         self.target_width = round(width * self.scale); self.target_height = round(height * self.scale)
         self.mask = tk.Toplevel(self.host)
         self.mask.withdraw(); self.mask.overrideredirect(True); self.mask.configure(background='#000000')
-        self.mask.attributes('-alpha', .30); self.mask.transient(self.host)
+        self._outline = False
+        if self.host.tk.call("tk", "windowingsystem") == "x11":
+            from ._x11 import modal_frame
+            self._outline = modal_frame(self.host)
+        if self._outline:
+            self.mask.configure(background="#9caec8")
+        else:
+            self.mask.attributes('-alpha', .30)
+        self.mask.transient(self.host)
         super().__init__(self.host)
         self.withdraw(); self.overrideredirect(True); self.transient(self.host)
         self.title(title); self.configure(background=PALETTE['bg'])
@@ -1663,7 +1687,7 @@ class Modal(tk.Toplevel):
         self.shell = ttk.Frame(self, padding=round(22 * self.scale)); self.shell.pack(fill='both', expand=True)
         header = ttk.Frame(self.shell); header.pack(fill='x', pady=(0, round(18 * self.scale)))
         self.title_var = tk.StringVar(value=title)
-        ttk.Label(header, textvariable=self.title_var, font=('Microsoft YaHei UI', 12, 'bold')).pack(side='left')
+        ttk.Label(header, textvariable=self.title_var, font=(getattr(self._root(), '_tkwebui_family', 'Microsoft YaHei UI'), 12, 'bold')).pack(side='left')
         close = ttk.Button(header, image=icon(self, 'close', round(15 * self.scale)), style='Quiet.TButton', command=self.close)
         close.pack(side='right'); Tooltip(close, '关闭')
         self.actions = ttk.Frame(self.shell); self.actions.pack(side='bottom', fill='x', pady=(round(18 * self.scale), 0))
@@ -1745,9 +1769,17 @@ class Modal(tk.Toplevel):
         self.mask.geometry(f'{w}x{h}+{x}+{y}')
         width = min(self.target_width, max(300, w - 60)); height = min(self.target_height, max(220, h - 60))
         self.geometry(f'{width}x{height}+{x + (w - width) // 2}+{y + (h - height) // 2}')
+        if self._outline:
+            self.mask.geometry(f'{width+2}x{height+2}+{x + (w-width)//2-1}+{y + (h-height)//2-1}')
         self.round_corners()
     def round_corners(self):
         self._round_job = None
+        if not self._closed and self.tk.call("tk", "windowingsystem") == "x11" and self.winfo_ismapped():
+            try:
+                from ._x11 import _display_errors, round_modal
+                round_modal(self)
+            except _display_errors():
+                pass
         if self._closed or sys.platform != 'win32':
             return
         if not self.winfo_ismapped():
