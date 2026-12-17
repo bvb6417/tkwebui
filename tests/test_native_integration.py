@@ -45,6 +45,45 @@ root.update()
 assert chrome.attached
 assert chrome._native_paint is False
 assert chrome._use_erase_mitigation is True
+# #10: keep existing child content through a live resize, including a
+# pending timer from a restore. Exercise real HWNDs with a private memory DC.
+import ctypes as c
+from ctypes import wintypes as w
+g = chrome.g
+g.CreateCompatibleDC.argtypes = [w.HDC]
+g.CreateCompatibleDC.restype = w.HDC
+g.CreateBitmap.argtypes = [c.c_int, c.c_int, w.UINT, w.UINT, c.c_void_p]
+g.CreateBitmap.restype = w.HBITMAP
+g.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
+g.SelectObject.restype = w.HGDIOBJ
+g.GetPixel.argtypes = [w.HDC, c.c_int, c.c_int]
+g.GetPixel.restype = w.DWORD
+g.DeleteDC.argtypes = [w.HDC]
+dc = g.CreateCompatibleDC(None)
+bitmap = g.CreateBitmap(1, 1, 1, 32, c.byref(w.DWORD(0)))
+assert dc and bitmap
+old = g.SelectObject(dc, bitmap)
+try:
+    assert g.GetPixel(dc, 0, 0) == 0
+    send = chrome.u.SendMessageW
+    bounds = w.RECT()
+    chrome.u.GetWindowRect(chrome.hwnd, c.byref(bounds))
+    chrome.begin_erase_guard()
+    send(chrome.hwnd, 0x0231, 0, 0)  # WM_ENTERSIZEMOVE
+    send(chrome.hwnd, 0x0214, 8, c.addressof(bounds))  # WM_SIZING
+    send(chrome.hwnd, 0x0113, chrome._erase_timer_id, 0)
+    assert tb.winfo_id() in chrome._erase_hooks
+    assert send(tb.winfo_id(), 0x0014, dc, 0) == 1
+    assert g.GetPixel(dc, 0, 0) == 0
+    send(chrome.hwnd, 0x0232, 0, 0)  # WM_EXITSIZEMOVE
+    assert not chrome._erase_hooks and not chrome._erase_guard_active
+    chrome.begin_erase_guard()
+    send(tb.winfo_id(), 0x0014, dc, 0)
+    assert g.GetPixel(dc, 0, 0) == 0xffffff
+finally:
+    g.SelectObject(dc, old)
+    g.DeleteObject(bitmap)
+    g.DeleteDC(dc)
 chrome.detach(); root.destroy()
 print('PURE_OK', ui.native_info()['status'])
 """, include_native=False, extra_env={'TKWEBUI_NO_NATIVE': '1'})

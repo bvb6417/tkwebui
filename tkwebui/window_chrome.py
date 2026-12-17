@@ -32,6 +32,7 @@ class WindowChrome:
         self._sidebar_hwnd = None
         self._erase_hooks = {}
         self._erase_guard_active = False
+        self._live_resize = False
         self._erase_timer_id = 0x544B
         self._was_iconic = False
         self._cache_job = None
@@ -327,6 +328,10 @@ class WindowChrome:
         previous = self._erase_hooks.get(hwnd)
         try:
             if message == 0x0014 and self._bg_brush is not None:
+                # Stock Tk repaints at idle. Preserve child contents until
+                # then, while the wrapper still paints newly exposed edges.
+                if self._live_resize:
+                    return 1
                 rect = self.w.RECT()
                 if self.u.GetClientRect(hwnd, self.c.byref(rect)):
                     sb = self._sidebar_hwnd
@@ -343,7 +348,7 @@ class WindowChrome:
         return self.u.DefWindowProcW(hwnd, message, wparam, lparam)
 
     def begin_erase_guard(self, duration=80):
-        """Temporarily fill WM_ERASEBKGND on visible child HWNDs with theme bg."""
+        """Intercept erasure during live resize or a window state transition."""
         if not self.attached or not self._use_erase_mitigation or self._bg_brush is None:
             return
         if not self._erase_guard_active:
@@ -367,6 +372,7 @@ class WindowChrome:
             self.u.KillTimer(self.hwnd, self._erase_timer_id)
 
     def end_erase_guard(self):
+        self._live_resize = False
         if not self._erase_guard_active and not self._erase_hooks:
             return
         for hwnd, previous in list(self._erase_hooks.items()):
@@ -612,7 +618,9 @@ class WindowChrome:
                     self._pending_wrapper_size = None
             if message == 0x0113 and wparam == self._erase_timer_id:  # WM_TIMER
                 self.u.KillTimer(hwnd, self._erase_timer_id)
-                self.end_erase_guard()
+                # A restore timer can already be queued when sizing starts.
+                if not self._live_resize:
+                    self.end_erase_guard()
                 return 0
             if message == 0x0005:  # WM_SIZE
                 self._was_iconic = (wparam == 1)  # SIZE_MINIMIZED
@@ -620,7 +628,8 @@ class WindowChrome:
                 if message == 0x0014:  # WM_ERASEBKGND
                     if self._paint_surface_bg(hwnd, wparam):
                         return 1
-                elif message == 0x0214:  # WM_SIZING (live resize drag only)
+                elif message == 0x0214 and not self._live_resize:  # WM_SIZING
+                    self._live_resize = True
                     self.begin_erase_guard(duration=0)
                 elif message == 0x0046 and lparam:  # WM_WINDOWPOSCHANGING
                     pos = self.c.cast(lparam, self.c.POINTER(self.WindowPos)).contents
@@ -633,8 +642,8 @@ class WindowChrome:
             elif message == 0x0232:  # WM_EXITSIZEMOVE
                 self._native_moving = False
                 self._system_move_pending = False
-                if self._erase_guard_active:
-                    self.u.SetTimer(hwnd, self._erase_timer_id, 60, None)
+                if self._live_resize:
+                    self.end_erase_guard()
             if message == 0x0112:  # WM_SYSCOMMAND
                 cmd = wparam & 0xfff0
                 if cmd == 0xF030 and not all(self._resize_axes):
