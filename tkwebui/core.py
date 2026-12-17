@@ -921,6 +921,10 @@ class ScrollArea(ttk.Frame):
     def wheel(self, event):
         if not event.delta:
             return
+        # Every enclosing area precedes TCombobox in the bindtags. Leave
+        # selection (including the first/last item) to ttk's class binding.
+        if isinstance(event.widget, ttk.Combobox) and not event.widget.instate(['disabled']):
+            return
         direction = -1 if event.delta > 0 else 1
         if isinstance(event.widget, (tk.Text, tk.Listbox, ttk.Treeview)):
             first, last = event.widget.yview()

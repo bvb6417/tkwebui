@@ -258,7 +258,9 @@ class FontPicker(ttk.Frame):
         self.family = tk.StringVar(self, value=settings['family']); self.size = tk.StringVar(self, value=str(settings['size']))
         self.bold = tk.BooleanVar(self, value=settings['weight'] == 'bold'); self.italic = tk.BooleanVar(self, value=settings['slant'] == 'italic')
         ttk.Label(self, text='字体（可输入名称搜索）').pack(anchor='w', pady=(0, 6))
-        self.combo = ThemedCombobox(self, textvariable=self.family, values=self.families[:80]); self.combo.pack(fill='x')
+        self._candidates = self.families
+        self.combo = ThemedCombobox(self, textvariable=self.family, values=self._font_choices())
+        self.combo.pack(fill='x')
         row = ttk.Frame(self); row.pack(fill='x', pady=12)
         ttk.Label(row, text='字号').pack(side='left', padx=(0, 8))
         ttk.Spinbox(row, from_=6, to=96, textvariable=self.size, width=5, command=self.refresh).pack(side='left')
@@ -271,9 +273,32 @@ class FontPicker(ttk.Frame):
         self._family_trace = self.family.trace_add('write', self._filter); self._size_trace = self.size.trace_add('write', lambda *_: self.refresh())
         self.bind('<Destroy>', self._cleanup, add='+')
 
+    def _font_choices(self):
+        # Keep the popup bounded even on machines with thousands of fonts.
+        # Centre the window on the selected family so the wheel can cross
+        # the old 80-item boundary in either direction.
+        choices = self._candidates
+        if len(choices) <= 80:
+            return choices
+        name = self.family.get()
+        index = choices.index(name) if name in choices else 0
+        start = max(0, min(index - 40, len(choices) - 80))
+        return choices[start:start + 80]
+
     def _filter(self, *_):
-        text = self.family.get().casefold(); matches = [family for family in self.families if text in family.casefold()]
-        self.combo.configure(values=(matches or self.families)[:80]); self.refresh()
+        name = self.family.get()
+        # Selecting a match also writes the textvariable. Keep the search
+        # results available for the next wheel tick or popup selection.
+        if name in self.families:
+            # A unique match has no neighbours. Resume browsing from it.
+            if len(self._candidates) == 1 or name not in self._candidates:
+                self._candidates = self.families
+        else:
+            text = name.casefold()
+            matches = [family for family in self.families if text in family.casefold()]
+            self._candidates = matches or self.families
+        self.combo.configure(values=self._font_choices())
+        self.refresh()
 
     def refresh(self):
         try:
