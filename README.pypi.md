@@ -48,6 +48,12 @@ before creating widgets. To disable automatic hiding on standard `ttk.Scrollbar`
 widgets, pass `apply_theme(root, auto_hide_scrollbars=False)` or call
 `ui.detach_auto_hide(bar)` on individual scrollbars.
 
+## Fixes in 0.6.1
+
+- On Windows with system Tk, resizing a window with `WindowChrome` keeps child controls visible between repaints.
+- In a `ScrollArea`, the mouse wheel changes the selection in an enabled combobox without scrolling the page.
+- `FontPicker` keeps multiple search matches available after selection and lets you scroll beyond the first 80 fonts.
+
 ## New in 0.6.0
 
 Linux users can install `python3-tk`, `python3-cairo` and `python3-xlib` on Ubuntu
